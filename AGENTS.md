@@ -4,6 +4,8 @@ Read this file first. It is the shared brief for the four of us **and** for any 
 
 > **Validity: Stage 2 only.** The roles, ownership, contracts and agreements in this file apply only to SIC Batch 8 Selection Phase 2 (until submission, 30–31 Oct 2026). If we pass to Stage 3, roles may change; the team will agree new ones together (all four must agree) and replace this file.
 
+> **Stage 3 (from 29 Nov 2026):** until the team agrees a new version of this file, the working Stage 3 brief is [`STAGE3.md`](STAGE3.md). Items there marked *Proposed* still need all four 👍.
+
 ---
 
 ## 1. The project in one paragraph

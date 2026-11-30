@@ -1,0 +1,11 @@
+component,signal,esp32_gpio,notes
+HC-SR04,TRIG,26,Provisional Stage 2 mapping
+HC-SR04,ECHO,27,Level shifting required; verify before connecting
+MPU6050,SDA,21,Shared I2C bus
+MPU6050,SCL,22,Shared I2C bus
+SSD1306 OLED,SDA,21,Shared I2C; verify module address 0x3C
+SSD1306 OLED,SCL,22,Shared I2C
+SOS button,signal,13,Active low; switch between pin and ground
+Vibration driver,input,17,Verify module active polarity and 3.3V logic; never drive motor directly
+Buzzer driver,input,14,Verify active/passive and current; code assumes passive buzzer
+ESP32-CAM,UART,UNASSIGNED,Stretch goal; C1 approval required

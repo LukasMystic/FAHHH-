@@ -20,6 +20,11 @@ parse_status() and parse_event(), so a change to C3 only touches those two.
 
 Any other number in a status message (distance_cm, tilt_deg, ...) is shown as
 a sensor reading. -1 means "no reading", as in v4.
+
+What counts as current is judged by the cane's own clock (uptime_s), not only by
+when a message reaches us, so a status held up on the way (after a reconnect, or
+out of order) is logged but never shown as live data. A help request shows as
+soon as HELP_REQUEST arrives, without waiting for the next status (PR #15 review).
 """
 
 import csv
@@ -29,7 +34,7 @@ import random
 import threading
 import time
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from mqtt_common import DEVICE_ID, T_EVENTS, T_ONLINE, T_STATUS, load_config, make_client
@@ -37,6 +42,8 @@ from mqtt_common import DEVICE_ID, T_EVENTS, T_ONLINE, T_STATUS, load_config, ma
 DATA_DIR = Path(__file__).parent / "data"
 STALE_AFTER_S = 6          # no status for 3 heartbeats (2 s each) -> no data
 STATUS_EVERY_S = 2
+LATE_AFTER_S = STALE_AFTER_S   # a status that took longer than this to arrive is old news
+SAME_BOOT_S = 1.5          # uptime_s is in whole seconds, so on-time messages disagree by about 1 s
 
 # Severity decides the colour and the word on the dashboard
 NORMAL, INFO, WARNING, EMERGENCY = "NORMAL", "INFO", "WARNING", "EMERGENCY"
@@ -72,7 +79,7 @@ READINGS = {
 
 RESERVED = {"device_id", "uptime_s", "predicted_class", "confidence", "help", "event", "source"}
 CSV_FIELDS = ["received_at", "topic", "device_id", "uptime_s", "event", "predicted_class", "confidence",
-              "help", "source", "readings"]
+              "help", "source", "readings", "late_by_s"]
 
 
 def _num(value):
@@ -141,7 +148,15 @@ def parse_event(payload: bytes, classes):
 
 
 class Store:
-    """Thread-safe store: the MQTT thread (or the simulator) writes, the dashboard reads."""
+    """Thread-safe store: the MQTT thread (or the simulator) writes, the dashboard reads.
+
+    Current data: a status is current only if it is the newest the cane has sent and it
+    arrived on time, judged by the cane's clock (uptime_s). One that was held up on the way
+    (after a reconnect, or out of order) is logged with late_by_s but never shown as live.
+
+    Help: shown as soon as HELP_REQUEST arrives, without waiting for the next status, and
+    kept even if the cane goes quiet, until the cane says it is over (HELP_CLEARED, or a
+    newer status with help 0). An older message never undoes a newer one."""
 
     def __init__(self, classes, max_points=900, log_path=None):
         self.classes = classes
@@ -152,6 +167,17 @@ class Store:
         self.broker_connected = False
         self.last_status_at = None
         self.rejected = 0
+        self.late = 0
+        # The cane's clock. A session starts each time the cane connects (its "1" on
+        # device/online); uptime_s may restart then, after a reboot.
+        self.session = 0
+        self.boot_at = None              # our time when this session's uptime_s was 0
+        self.last_uptime = None          # uptime_s of the newest status shown as current
+        self.maybe_restart = None        # (boot_at, received) of the last late status, see _is_current()
+        # Help, as the cane last said it, and which message said it
+        self.help_active = False
+        self.help_since = None
+        self.help_mark = None            # (session, uptime_s)
         self.log_path = log_path
         if log_path:
             log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -167,9 +193,50 @@ class Store:
         with open(self.log_path, "a", newline="") as f:
             csv.DictWriter(f, CSV_FIELDS, extrasaction="ignore").writerow(out)
 
-    def handle(self, topic_suffix, payload: bytes):
-        """Validate one message and store it. Returns the stored row or None."""
-        now = datetime.now()
+    def _new_session(self):
+        """The cane connected again: its uptime_s may have restarted."""
+        self.session += 1
+        self.boot_at = None
+        self.last_uptime = None
+        self.maybe_restart = None
+
+    def _is_current(self, uptime, now):
+        """Is this status current, by the cane's clock? Returns (current, seconds late).
+        Call with self.lock held."""
+        boot = now - timedelta(seconds=uptime)
+        if self.boot_at is None or boot < self.boot_at:
+            self.boot_at = boot          # first status of the session, or a quicker one: a better estimate
+        late = (boot - self.boot_at).total_seconds()
+        older = self.last_uptime is not None and uptime < self.last_uptime
+        if late <= LATE_AFTER_S and not older:
+            self.maybe_restart = None
+            return True, 0.0
+        # Late or out of order. Or the cane restarted and its "1" was lost: then its statuses
+        # keep arriving on time for a new boot time. Two that agree on it, at least a second
+        # apart (a burst of held-up messages arrives all at once), start a new session.
+        prev = self.maybe_restart
+        if prev and abs((boot - prev[0]).total_seconds()) <= SAME_BOOT_S and (now - prev[1]).total_seconds() >= 1:
+            self._new_session()
+            self.boot_at = min(boot, prev[0])
+            return True, 0.0
+        self.maybe_restart = (boot, now)
+        return False, late
+
+    def _set_help(self, active, row, now, strictly_newer=False):
+        """Change the help state, unless an older message (same session) is trying to undo a newer one."""
+        if self.help_mark and self.help_mark[0] == self.session:
+            last = self.help_mark[1]
+            if row["uptime_s"] < last or (strictly_newer and row["uptime_s"] == last):
+                return
+        if active and not self.help_active:
+            self.help_since = now
+        self.help_active = active
+        self.help_mark = (self.session, row["uptime_s"])
+
+    def handle(self, topic_suffix, payload: bytes, retained=False, now=None):
+        """Validate one message and store it. Returns the stored row or None.
+        retained: the broker's stored copy, sent when we (re)subscribe; not news from the cane."""
+        now = now or datetime.now()
         if topic_suffix == T_ONLINE:
             value = payload.decode(errors="ignore").strip()
             if value not in ("0", "1"):
@@ -178,6 +245,8 @@ class Store:
                 return None
             with self.lock:
                 self.online = value == "1"
+                if value == "1" and not retained:
+                    self._new_session()   # the cane just connected
             row = {"received_at": now.isoformat(timespec="seconds"), "event": "ONLINE" if value == "1" else "OFFLINE"}
             self._log(topic_suffix, row)
             return row
@@ -195,11 +264,23 @@ class Store:
         row["_t"] = now
         with self.lock:
             if topic_suffix == T_STATUS:
-                self.status.append(row)
-                self.last_status_at = now
-                self.online = True      # a fresh, valid status proves the cane is alive
+                current, late = self._is_current(row["uptime_s"], now)
+                if current:
+                    self.status.append(row)
+                    self.last_status_at = now
+                    self.last_uptime = row["uptime_s"]
+                    self.online = True      # a current, valid status proves the cane is alive
+                    # help 0 only ends help if it is newer than the message that started it
+                    self._set_help(row["help"], row, now, strictly_newer=not row["help"])
+                else:
+                    row["late_by_s"] = round(late, 1)
+                    self.late += 1          # logged below, but not shown as current
             else:
                 self.events.append(row)
+                if row["event"] == "HELP_REQUEST":
+                    self._set_help(True, row, now)    # at once, without waiting for the next status
+                elif row["event"] == "HELP_CLEARED":
+                    self._set_help(False, row, now)
         self._log(topic_suffix, row)
         return row
 
@@ -214,6 +295,9 @@ class Store:
                 "status_age_s": age,
                 "stale": age is None or age > STALE_AFTER_S,
                 "rejected": self.rejected,
+                "late": self.late,
+                "help_active": self.help_active,
+                "help_since": self.help_since,
             }
 
 
@@ -263,7 +347,7 @@ def start_mqtt(store: Store, client_id):
 
     def on_message(c, userdata, msg):
         if msg.topic.startswith(prefix):
-            store.handle(msg.topic[len(prefix):], msg.payload)
+            store.handle(msg.topic[len(prefix):], msg.payload, retained=bool(msg.retain))
 
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect
@@ -300,8 +384,10 @@ class Simulator:
     def _send(self, suffix, data):
         self.send(suffix, json.dumps(data))
 
-    def run_forever(self):
-        self.send(T_ONLINE, "1")
+    def run_forever(self, announce=True):
+        """announce: send "1" on device/online first (fake_publisher_v5 does it on every connect instead)."""
+        if announce:
+            self.send(T_ONLINE, "1")
         while True:
             self._step()
             time.sleep(self.every_s)
@@ -322,12 +408,15 @@ class Simulator:
             self.hold = self.rng.randint(2, 5)
         conf = round(self.rng.uniform(0.55, 0.99), 2)
 
-        # Help first, so the status below already says whether help is active
+        # Like the real button: HELP_REQUEST goes out the moment help is pressed (here, just
+        # after this heartbeat) and the status says help 1 only from the next heartbeat, so the
+        # dashboard has to act on the event alone for up to 2 s (PR #15 review)
         help_event = None
+        pressed = False
         due = self.help_at is not None and uptime >= self.help_at
         if self.help_beats == 0 and (due or self.rng.random() < self.help_chance):
             self.help_at = None
-            self.help_beats = 8
+            pressed = True
             help_event = {"device_id": DEVICE_ID, "uptime_s": uptime, "event": "HELP_REQUEST",
                           "predicted_class": self.cls, "source": "SOS_BUTTON_3S"}
         elif self.help_beats > 0:
@@ -349,6 +438,8 @@ class Simulator:
         if self.cls != before:
             self._send(T_EVENTS, {"device_id": DEVICE_ID, "uptime_s": uptime, "event": "CLASS_CHANGED",
                                   "predicted_class": self.cls, "confidence": conf})
+        if pressed:
+            self.help_beats = 8
         if help_event:
             self._send(T_EVENTS, help_event)
 

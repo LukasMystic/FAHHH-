@@ -14,11 +14,14 @@ Both read the HiveMQ public broker by default (`broker.hivemq.com:8883`, TLS, no
 Shows what the cane's ML model predicts, live:
 
 - the cane's state: *Online*, *No data* (no status for 6 s) or *Offline* (Last Will received)
-- the current class, in words for the companion, with the model's confidence; a help request overrides it with *Emergency*
-- sensor readings, warning and help counts, and uptime
+- the current class, in words for the companion, with the model's confidence
+- *Emergency* as soon as a `HELP_REQUEST` event arrives, without waiting for the next status. It stays, even if the cane goes quiet or offline, until the cane says help is over (`HELP_CLEARED`, or a newer status with `help` 0)
+- sensor readings, warning and help counts, and uptime. When the cane isn't sending, they are labelled *Last known readings* with the time they are from, never shown as live
 - a history chart of predictions and confidence, plus a chart per sensor reading
 - an events table
 - a CSV log of every valid message in `data/` (git-ignored)
+
+**What counts as current.** The dashboard judges a status by the cane's own clock (`uptime_s`), not only by when it arrives. A status that was held up on the way (for example a burst after a reconnect) or arrives out of order is logged, with `late_by_s` in the CSV, and counted in the footer, but never shown as live and never turns a cane that sent its Last Will back to *Online*. A new session starts when the cane connects again (its `"1"` on `device/online`); the broker's retained copy of that `"1"`, sent when the dashboard itself reconnects, does not count. If the cane restarts and its `"1"` is lost, two on-time statuses in a row are enough to recognise the restart.
 
 It works with either model the team picks (Wed 2 Dec): only the class names change.
 
@@ -71,8 +74,9 @@ How to run the dashboard-only tests from `tests/stage3_test_scenarios.md` (dashb
 | T5 (b) | Find the publisher's process ID (`pgrep -f fake_publisher_v5`) and run `kill -9 <id>` | *Offline* within a few seconds (Last Will) |
 | T8 | Run `streamlit run app.py -- --sim` with no publisher and no network | Live view, prediction, chart and events all working; status says *Simulation* |
 | T9 | In a second terminal: `python fake_publisher_v5.py --send-invalid` | Nothing changes on screen except *Ignored … message(s)* in the footer, which goes up by 4 |
+| Help | Start the publisher with `--help-at 20` | *Emergency* within a second of the publisher printing `HELP_REQUEST`, before the next status; *Help requested* in Events |
 
-Ctrl+C stops the publisher cleanly: it sends `0` itself, so the dashboard shows *Offline* at once (that is not a Last Will test).
+Ctrl+C stops the publisher cleanly: it sends `0` itself, so the dashboard shows *Offline* at once (that is not a Last Will test). Like the firmware, the publisher sends `1` (retained) on `device/online` after every connect, including reconnects, so a retained `0` from its Last Will doesn't stay on the broker once it's back. Its help button works like the real one too: `HELP_REQUEST` goes out when help is pressed, and the status says `help` 1 only from the next heartbeat.
 
 ### Automated tests
 
@@ -80,7 +84,7 @@ Ctrl+C stops the publisher cleanly: it sends `0` itself, so the dashboard shows 
 python -m pytest -q test_stage3_common.py     # no broker needed, under a second
 ```
 
-They check which messages the dashboard accepts and rejects, the *Online* / *No data* / *Offline* logic, the CSV log, and that the fake cane only sends messages the dashboard accepts.
+They check which messages the dashboard accepts and rejects, the *Online* / *No data* / *Offline* logic, that help shows from the event alone and isn't undone by an older message, that late, out-of-order or held-up statuses are never shown as current (also across a Last Will, a reconnect and a restart), the CSV log, and that the fake cane only sends messages the dashboard accepts.
 
 ### Message format: C3 v5 draft
 
@@ -98,13 +102,15 @@ device/events   when something changes
 {"device_id": "unit-01", "uptime_s": 140, "event": "HELP_REQUEST", "source": "SOS_BUTTON_3S"}
 {"device_id": "unit-01", "uptime_s": 156, "event": "HELP_CLEARED"}
 
-device/online   "1" on connect, "0" as Last Will (retained)
+device/online   "1" after every connect, "0" as Last Will (both retained)
 ```
 
 - `device_id` must be `unit-01`; anything else is ignored.
 - `predicted_class` must be one of the preset's class codes; `confidence` must be between 0 and 1.
 - Any other number in a status message is shown as a sensor reading. `-1` means "no reading", as in v4.
 - Event names are `UPPER_SNAKE_CASE`.
+- `uptime_s` must only go up between two connects (it restarts after a reboot): the dashboard uses it to tell current messages from late ones.
+- `help` in the status is 1 for as long as a help request is active, as in v4.
 - Messages carry readings only, never names: the broker is public, so anyone can read them.
 
 ### Files

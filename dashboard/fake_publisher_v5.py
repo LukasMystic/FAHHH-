@@ -37,6 +37,12 @@ def invalid_messages(preset):
     ]
 
 
+def announce_online(client, prefix):
+    """C3: "1" (retained) on device/online after every connect, including reconnects, so a
+    retained "0" from the Last Will never stays on the broker while the cane is back."""
+    client.publish(prefix + T_ONLINE, "1", qos=0, retain=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--preset", choices=list(PRESETS), default="ground")
@@ -76,6 +82,9 @@ def main():
             print(f"[mqtt] connect failed: {reason_code}")
             return
         print(f"[mqtt] connected to {cfg['host']}:{cfg['port']} as {client_id}")
+        if not args.send_invalid:
+            announce_online(c, prefix)
+            print(f"-> {prefix}{T_ONLINE} 1 (retained)")
         connected.set()
 
     def on_disconnect(c, userdata, flags, reason_code, properties):
@@ -107,7 +116,8 @@ def main():
         return
 
     try:
-        Simulator(send, args.preset, args.every, args.seed, help_chance, args.help_at).run_forever()
+        # announce=False: on_connect already sent "1", and sends it again after every reconnect
+        Simulator(send, args.preset, args.every, args.seed, help_chance, args.help_at).run_forever(announce=False)
     except KeyboardInterrupt:
         print("\nstopping: sending 0 on device/online (Ctrl+C is a clean stop, so no Last Will)")
         client.publish(prefix + T_ONLINE, "0", qos=0, retain=True)

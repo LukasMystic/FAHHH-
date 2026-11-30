@@ -7,7 +7,7 @@ Run from dashboard/ (no broker needed):
 import json
 from datetime import datetime, timedelta
 
-from fake_publisher_v5 import invalid_messages
+from fake_publisher_v5 import announce_online, invalid_messages
 from mqtt_common import T_EVENTS, T_ONLINE, T_STATUS
 from stage3_common import PRESETS, STALE_AFTER_S, Simulator, Store, parse_event, parse_status, with_gaps
 
@@ -146,15 +146,170 @@ def test_simulator_payloads_are_all_valid():
         assert len(snap["status"]) == 300
 
 
-def test_help_shows_in_the_same_heartbeat_as_the_help_event():
+def test_fake_cane_sends_help_request_before_any_status_says_help():
+    # Like the real button: the event first, help 1 in the status only from the next heartbeat
     sent = []
-    sim = Simulator(lambda suffix, text: sent.append((suffix, json.loads(text))), "ground", seed=1,
-                    help_chance=0.0, help_at=0)
+    store = Store(GROUND)
+
+    def send(suffix, text):
+        sent.append((suffix, json.loads(text)))
+        store.handle(suffix, text.encode())
+    sim = Simulator(send, "ground", seed=1, help_chance=0.0, help_at=0)
     sim._step()
-    statuses = [d for s, d in sent if s == T_STATUS]
-    events = [d["event"] for s, d in sent if s == T_EVENTS]
-    assert statuses[0]["help"] == 1
-    assert "HELP_REQUEST" in events
+    assert [d["help"] for s, d in sent if s == T_STATUS] == [0]
+    assert [d["event"] for s, d in sent if s == T_EVENTS] == ["HELP_REQUEST"]
+    assert store.snapshot()["help_active"] is True         # from the event alone
+    sim._step()
+    assert [d["help"] for s, d in sent if s == T_STATUS] == [0, 1]
+    assert store.snapshot()["help_active"] is True
+
+
+def test_fake_cane_says_online_again_after_every_connect():
+    sent = []
+
+    class FakeClient:
+        def publish(self, topic, payload, qos=0, retain=False):
+            sent.append((topic, payload, retain))
+    announce_online(FakeClient(), "sic8/fahhh/")
+    assert sent == [("sic8/fahhh/device/online", "1", True)]
+
+
+# --- Help: shown at once, kept until the cane says it is over (PR #15 review) -------------------
+
+def at(t0, seconds):
+    return t0 + timedelta(seconds=seconds)
+
+
+def help_event(name, uptime):
+    return json.dumps({"device_id": "unit-01", "uptime_s": uptime, "event": name}).encode()
+
+
+def test_help_request_shows_before_the_next_status():
+    t0 = datetime.now() - timedelta(seconds=3)
+    store = Store(GROUND)
+    store.handle(T_STATUS, status(uptime_s=10, help=0), now=t0)
+    store.handle(T_EVENTS, help_event("HELP_REQUEST", 11), now=at(t0, 1))
+    snap = store.snapshot()
+    assert snap["help_active"] is True and snap["help_since"] == at(t0, 1)
+
+
+def test_an_older_status_does_not_cancel_a_newer_help_request():
+    # Sent in the same second as the request, just before it, but arrives just after it
+    t0 = datetime.now() - timedelta(seconds=3)
+    store = Store(GROUND)
+    store.handle(T_STATUS, status(uptime_s=10), now=t0)
+    store.handle(T_EVENTS, help_event("HELP_REQUEST", 11), now=at(t0, 1))
+    store.handle(T_STATUS, status(uptime_s=11, help=0), now=at(t0, 1.1))
+    assert store.snapshot()["help_active"] is True
+    store.handle(T_STATUS, status(uptime_s=13, help=1), now=at(t0, 3))
+    assert store.snapshot()["help_active"] is True
+
+
+def test_help_ends_with_help_cleared_or_a_newer_status():
+    t0 = datetime.now() - timedelta(seconds=10)
+    store = Store(GROUND)
+    store.handle(T_EVENTS, help_event("HELP_REQUEST", 11), now=at(t0, 1))
+    store.handle(T_EVENTS, help_event("HELP_CLEARED", 15), now=at(t0, 5))
+    assert store.snapshot()["help_active"] is False
+    store.handle(T_EVENTS, help_event("HELP_REQUEST", 17), now=at(t0, 7))
+    store.handle(T_STATUS, status(uptime_s=19, help=0), now=at(t0, 9))   # HELP_CLEARED was lost (QoS 0)
+    assert store.snapshot()["help_active"] is False
+
+
+def test_a_late_help_cleared_does_not_cancel_a_newer_request():
+    t0 = datetime.now() - timedelta(seconds=10)
+    store = Store(GROUND)
+    store.handle(T_EVENTS, help_event("HELP_REQUEST", 20), now=at(t0, 1))
+    store.handle(T_EVENTS, help_event("HELP_CLEARED", 15), now=at(t0, 2))    # from an earlier request
+    assert store.snapshot()["help_active"] is True
+
+
+def test_emergency_stays_when_the_cane_goes_quiet():
+    t0 = datetime.now() - timedelta(seconds=60)
+    store = Store(GROUND)
+    store.handle(T_STATUS, status(uptime_s=10), now=t0)
+    store.handle(T_EVENTS, help_event("HELP_REQUEST", 11), now=at(t0, 1))
+    store.handle(T_ONLINE, b"0", now=at(t0, 45))                             # Last Will
+    snap = store.snapshot()
+    assert snap["stale"] is True and snap["online"] is False and snap["help_active"] is True
+
+
+# --- Reconnects: old data is never shown as current (PR #15 review) -----------------------------
+
+def test_regular_heartbeats_are_all_current():
+    t0 = datetime.now() - timedelta(seconds=20)
+    store = Store(GROUND)
+    for i in range(10):
+        store.handle(T_STATUS, status(uptime_s=100 + 2 * i), now=at(t0, 2 * i + (0.8 if i % 2 else 0)))  # jitter
+    snap = store.snapshot()
+    assert snap["late"] == 0 and len(snap["status"]) == 10
+
+
+def test_held_up_statuses_after_a_reconnect_are_logged_not_shown(tmp_path):
+    log = tmp_path / "log.csv"
+    t0 = datetime.now() - timedelta(seconds=32)
+    store = Store(GROUND, log_path=log)
+    store.handle(T_STATUS, status(uptime_s=100), now=t0)
+    store.handle(T_STATUS, status(uptime_s=102), now=at(t0, 2))
+    for uptime in (104, 106, 108):      # the link stalls, then three held-up statuses arrive together
+        store.handle(T_STATUS, status(uptime_s=uptime, predicted_class="OBSTACLE"), now=at(t0, 30))
+    snap = store.snapshot()
+    assert snap["late"] == 3
+    assert snap["status"][-1]["uptime_s"] == 102      # still the last current status ...
+    assert snap["stale"] is True                        # ... which is 30 s old, so the page says No data
+    assert ",26.0" in log.read_text()                   # logged with how late it was
+    store.handle(T_STATUS, status(uptime_s=132), now=at(t0, 32))     # the next on-time status is current
+    snap = store.snapshot()
+    assert snap["status"][-1]["uptime_s"] == 132 and snap["stale"] is False
+
+
+def test_an_out_of_order_status_does_not_replace_a_newer_one():
+    t0 = datetime.now() - timedelta(seconds=3)
+    store = Store(GROUND)
+    store.handle(T_STATUS, status(uptime_s=100), now=t0)
+    store.handle(T_STATUS, status(uptime_s=102, predicted_class="OBSTACLE"), now=at(t0, 2))
+    store.handle(T_STATUS, status(uptime_s=101, predicted_class="SAFE_FLOOR"), now=at(t0, 2.1))
+    snap = store.snapshot()
+    assert snap["status"][-1]["predicted_class"] == "OBSTACLE" and snap["late"] == 1
+
+
+def test_a_status_held_up_past_the_last_will_does_not_bring_the_cane_back():
+    t0 = datetime.now() - timedelta(seconds=50)
+    store = Store(GROUND)
+    store.handle(T_STATUS, status(uptime_s=100), now=t0)
+    store.handle(T_ONLINE, b"0", now=at(t0, 45))
+    store.handle(T_STATUS, status(uptime_s=102), now=at(t0, 46))     # sent at t0 + 2 s, 44 s late
+    assert store.snapshot()["online"] is False
+
+
+def test_the_brokers_stored_online_flag_does_not_make_old_data_current():
+    # When the dashboard reconnects, the broker first resends its retained "1": not news from the cane
+    t0 = datetime.now() - timedelta(seconds=30)
+    store = Store(GROUND)
+    store.handle(T_STATUS, status(uptime_s=100), now=t0)
+    store.handle(T_ONLINE, b"1", retained=True, now=at(t0, 30))
+    store.handle(T_STATUS, status(uptime_s=104), now=at(t0, 30))     # held up for 26 s
+    assert store.snapshot()["late"] == 1
+
+
+def test_after_the_cane_restarts_its_new_uptime_is_current():
+    t0 = datetime.now() - timedelta(seconds=20)
+    store = Store(GROUND)
+    store.handle(T_STATUS, status(uptime_s=500), now=t0)
+    store.handle(T_ONLINE, b"1", now=at(t0, 18))                     # connected again after a reboot
+    store.handle(T_STATUS, status(uptime_s=8), now=at(t0, 20))
+    snap = store.snapshot()
+    assert snap["late"] == 0 and snap["status"][-1]["uptime_s"] == 8 and snap["stale"] is False
+
+
+def test_a_restart_is_recognised_even_if_its_online_message_is_lost():
+    t0 = datetime.now() - timedelta(seconds=22)
+    store = Store(GROUND)
+    store.handle(T_STATUS, status(uptime_s=500), now=t0)
+    store.handle(T_STATUS, status(uptime_s=8), now=at(t0, 20))       # looks old at first
+    store.handle(T_STATUS, status(uptime_s=10), now=at(t0, 22))      # same boot time, 2 s later: a restart
+    snap = store.snapshot()
+    assert snap["late"] == 1 and snap["status"][-1]["uptime_s"] == 10 and snap["stale"] is False
 
 
 # --- Charts: an outage is a gap, not a line ------------------------------------------------

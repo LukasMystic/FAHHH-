@@ -86,16 +86,19 @@ def style():
 
 
 def now_card(snap, last, live, classes):
-    """Big word + sentence. Help first, then the predicted class."""
-    if not live:
+    """Big word + sentence. Help first, even when the cane has gone quiet; then the predicted class."""
+    if snap["help_active"]:
+        word, colour = "Emergency", COLOURS[EMERGENCY]
+        what = "The passenger asked for help. Go to them now."
+        when = f"Help requested at {snap['help_since']:%H:%M:%S}"
+        if not live:
+            seen = f"last status at {last['_t']:%H:%M:%S}" if last else "no status yet"
+            when += f" · the cane is not sending now ({seen})"
+    elif not live:
         word = "Offline" if snap["online"] is False else "No data"
         colour = COLOURS["NODATA"]
         what = "The cane is not sending. Its alerts still work on the cane itself."
-        when = "Last known values are shown below." if last else ""
-    elif last["help"]:
-        word, colour = "Emergency", COLOURS[EMERGENCY]
-        what = "The passenger asked for help. Go to them now."
-        when = ""
+        when = f"Last status at {last['_t']:%H:%M:%S}; the values below are from then, not live." if last else ""
     else:
         label, sev, sentence = classes[last["predicted_class"]]
         word, colour, what = label, COLOURS[sev], sentence
@@ -223,7 +226,8 @@ def main():
             st.subheader(PRESETS[preset]["what"])
             st.markdown(now_card(snap, last, live, classes), unsafe_allow_html=True)
         with right:
-            st.subheader("Readings")
+            # Never show old values as if they were live
+            st.subheader("Readings" if live else "Last known readings")
             recent_events = [e for e in events if e["_t"] >= since]
             warnings = sum(1 for e in recent_events if e["event"] == "CLASS_CHANGED" and e["predicted_class"]
                            and classes[e["predicted_class"]][1] == WARNING)
@@ -266,8 +270,10 @@ def main():
 
         name = store.log_path.name if store.log_path else "none"
         note = " Simulated data: never use it as test evidence." if source == SIM else ""
+        late = (f" {snap['late']} status message(s) arrived late or out of order: logged, not shown as current."
+                if snap["late"] else "")
         st.caption(f"Every message is saved to data/{name}. Ignored {snap['rejected']} message(s) that were not "
-                   f"from unit-01 or not valid.{note}")
+                   f"from unit-01 or not valid.{late}{note}")
 
     live_view()
 

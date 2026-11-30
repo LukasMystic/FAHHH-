@@ -5,7 +5,7 @@
 | **Owner** | Stanley |
 | **Used by** | William (firmware publishes), Stanley (dashboard subscribes) |
 | **Due** | Mon 26 Oct, 18:00 |
-| **Status** | **DRAFT v4** (`CONTRACT CHANGE C3`, Thu 29 Oct): brings C3 in line with the firmware merged in PR #12. Needs 👍 from all four. v3 was published Tue 27 Oct (PR #6) |
+| **Status** | **PUBLISHED v4**: all four 👍 (recorded Fri 30 Oct), merged Thu 29 Oct (PR #13). Matches the firmware merged in PR #12; confirmed by the firmware tests in PR #14. Changes need `CONTRACT CHANGE C3` + 👍 from all four. v3 was published Tue 27 Oct (PR #6) |
 
 Only the owner edits this file. Changes after publishing: `CONTRACT CHANGE C3` + 👍 from all four.
 
@@ -26,7 +26,7 @@ The firmware (`firmware/sketch.ino`, PR #12) is the source of truth; v4 only des
 
 MQTT **only reports**, one way: ESP32 → broker → dashboard. Every safety alert is decided and fired on the ESP32 first (P3). If Wi-Fi or the broker is down, alerts still work; MQTT messages are simply skipped.
 
-All Wi-Fi and MQTT work runs in its own FreeRTOS task, separate from the sensor and alert loop; the loop only hands JSON to a queue without waiting. The aim is that connecting or a slow network does not hold up a reading or an alert. **Measured in the connectivity test sketch** (Tue 27 Oct, `tests/results/2026-10-27_wokwi-connectivity.md`): `loopMaxMs` stayed 1–3 ms during 6–7 s TLS connects. The firmware prints the same `loopMaxMs` in its 5 s Serial status; the report only claims it for the cane after test T7b.
+All Wi-Fi and MQTT work runs in its own FreeRTOS task, separate from the sensor and alert loop; the loop only hands JSON to a queue without waiting. The aim is that connecting or a slow network does not hold up a reading or an alert. **Measured in the connectivity test sketch** (Tue 27 Oct, `tests/results/2026-10-27_wokwi-connectivity.md`): `loopMaxMs` stayed 1–3 ms during 6–7 s TLS connects. **Confirmed in the firmware** (Fri 30 Oct, test T7b, `tests/results/2026-10-30_firmware-tests.md`): with the broker unreachable, the edge alert still fired and `loopMaxMs` stayed at 13.6 ms, the same as with the broker connected (13.5 ms) in the same condition.
 
 No dashboard → device commands in Stage 2 (e.g. *companion acknowledges emergency*). That goes to report section 14, Pengembangan Lanjutan.
 
@@ -193,7 +193,7 @@ The firmware implements this contract in `firmware/sketch.ino`: `queueMqttJson()
 - Last Will `"0"` on `device/online` (QoS 1, retained); `"1"` retained after each connect.
 - `setInsecure()` is acceptable for the Wokwi demo; the report should mention that a real device would verify the broker's certificate and use a private broker with logins.
 
-Still to measure in the firmware: `loopMaxMs` while connecting and while the broker is unreachable (T7b), and the time to *Offline* and back to *Online* with keep-alive 30 (T7a). Keep the Wokwi tab visible while testing: a background tab slows the simulation and can trigger a disconnect.
+Measured in the firmware (Fri 30 Oct, PR #14): T7b as above; T7a: the broker sent the Last Will 45 s after the cane's last status, and after a restart the first status arrived at uptime 8 s. One silent connection drop lost about 20 status messages before the Last Will (QoS 0 limit, see "Delivery"). Keep the Wokwi tab visible while testing: a background tab slows the simulation and can trigger a disconnect.
 
 ## Decisions
 
@@ -206,8 +206,8 @@ Still to measure in the firmware: `loopMaxMs` while connecting and while the bro
 | Names | States and events exactly as the firmware prints them (v3, Tue 27; still true in v4) | The firmware is the source of truth; no renaming layer to keep in sync |
 | Battery | Dropped (v3) | Not measured or simulated anywhere in the circuit |
 | QoS | 0 for all publishes, Last Will at QoS 1 (v3, PR #6 review) | PubSubClient can only publish at QoS 0; the status heartbeat repeats the current state |
-| Network task | Wi-Fi/MQTT in a separate FreeRTOS task on core 0 (v3, PR #6 review); in the firmware since PR #12 | A blocking connect must not delay sensor readings or alerts; firmware measurement is test T7b |
-| Keep-alive | `setKeepAlive(30)` (proposed after the connectivity test Tue 27; in the firmware since PR #12) | With the 15 s default, a Wokwi slowdown made the broker drop the cane once; T7a confirms the new timing |
+| Network task | Wi-Fi/MQTT in a separate FreeRTOS task on core 0 (v3, PR #6 review); in the firmware since PR #12 | A blocking connect must not delay sensor readings or alerts; confirmed by T7b (13.6 vs 13.5 ms, PR #14) |
+| Keep-alive | `setKeepAlive(30)` (proposed after the connectivity test Tue 27; in the firmware since PR #12) | With the 15 s default, a Wokwi slowdown made the broker drop the cane once; T7a: Last Will 45 s after the last status (PR #14) |
 | Stations | `DEMO_A` / `DEMO_B` / `DEMO_C`, fictional (v4, PR #12) | The journey now models one origin station with a route to the platform, and two destinations; no real station data needed |
 | Boarding and alighting | Confirmed by tags, not by a knob press (v4, PR #12) | The cane checks the train (simulated) and reads the door tag; stepping off is the destination platform tag |
 | `station` field | Station level only (v4) | Checkpoint names change with the route style (flat, lift, ramp) and stay in Serial; the dashboard needs where the passenger is, not which tag |

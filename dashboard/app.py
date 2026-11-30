@@ -30,7 +30,7 @@ from dotenv import load_dotenv
 from plotly.subplots import make_subplots
 
 from stage3_common import (EMERGENCY, INFO, NORMAL, PRESETS, READINGS, WARNING, Store, new_log_path,
-                           simulate_into, start_mqtt)
+                           simulate_into, start_mqtt, with_gaps)
 
 REFRESH_S = 1.0
 LIVE, SIM = "Live (MQTT)", "Simulation (no MQTT)"
@@ -61,7 +61,9 @@ def get_store(source: str, preset: str, name: str) -> Store:
         simulate_into(store, preset)
     else:
         store = Store(classes, log_path=new_log_path(f"live_{preset}"))
-        start_mqtt(store, client_id=f"fahhh-dash-{name}-s3")
+        # One MQTT client per preset; its own client id, or two clients with the same id
+        # would keep kicking each other off the broker after switching the model
+        start_mqtt(store, client_id=f"fahhh-dash-{name}-s3-{preset}")
     return store
 
 
@@ -107,15 +109,15 @@ def history_figure(points, classes, window_min):
     codes = list(classes)
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.62, 0.38])
     if points:
-        xs = [p["_t"] for p in points]
-        labels = [classes[p["predicted_class"]][0] for p in points]
-        colours = [COLOURS[classes[p["predicted_class"]][1]] for p in points]
+        # Breaks where the cane sent nothing, so an outage shows as a gap
+        xs, labels, rows = with_gaps(points, lambda p: classes[p["predicted_class"]][0])
+        colours = [COLOURS[classes[p["predicted_class"]][1]] if p else "rgba(0,0,0,0)" for p in rows]
         fig.add_trace(go.Scatter(x=xs, y=labels, mode="lines+markers", line=dict(shape="hv", color="#8e8e93", width=1),
-                                 marker=dict(color=colours, size=9), hovertemplate="%{y}<extra></extra>"),
-                      row=1, col=1)
-        fig.add_trace(go.Scatter(x=xs, y=[p["confidence"] for p in points], mode="lines",
-                                 line=dict(color=COLOURS[INFO], width=2), hovertemplate="%{y:.0%}<extra>Confidence</extra>"),
-                      row=2, col=1)
+                                 marker=dict(color=colours, size=9), connectgaps=False,
+                                 hovertemplate="%{y}<extra></extra>"), row=1, col=1)
+        xs, conf, _ = with_gaps(points, lambda p: p["confidence"])
+        fig.add_trace(go.Scatter(x=xs, y=conf, mode="lines", connectgaps=False, line=dict(color=COLOURS[INFO], width=2),
+                                 hovertemplate="%{y:.0%}<extra>Confidence</extra>"), row=2, col=1)
     else:
         # Invisible points so the class names still show on an empty chart
         fig.add_trace(go.Scatter(x=[datetime.now()] * len(codes), y=[classes[c][0] for c in codes], mode="markers",
@@ -131,7 +133,8 @@ def history_figure(points, classes, window_min):
 
 def readings_figure(points, key):
     label, unit, _ = READINGS.get(key, (key.replace("_", " ").capitalize(), "", 1))
-    fig = go.Figure(go.Scatter(x=[p["_t"] for p in points], y=[p["readings"].get(key) for p in points],
+    xs, ys, _ = with_gaps(points, lambda p: p["readings"].get(key))
+    fig = go.Figure(go.Scatter(x=xs, y=ys,
                                mode="lines", connectgaps=False, line=dict(color=COLOURS[INFO], width=2),
                                hovertemplate=f"%{{y:.0f}}{'' if unit in ('°', '%') else ' '}{unit}<extra>{label}</extra>"))
     fig.update_layout(height=220, margin=dict(l=8, r=8, t=30, b=8), title=dict(text=f"{label} ({unit})" if unit else label,

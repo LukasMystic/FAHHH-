@@ -33,7 +33,7 @@ Contract: No contract file changed in this fix.
 
 ```
 Pain:     none
-Progress: Repo scaffold + rules; C3 draft v2; dashboard/fake_publisher.py (tested on a local broker)
-Plan:     Mon — HiveMQ Cloud cluster, share credentials privately, publish C3 by 18:00
-Contract: C3 draft v2 — William please read; event names wait for C2
+Progress: C3 v4 published (#13, all four 👍); dashboard and fake publisher on v4; T1–T11 run in Wokwi, all passed, results + 26 screenshots merged (#14); report sections 9–12 written in the Google Doc
+Plan:     Help Kezia finish the report (sections 14, 16); dashboard footage for the demo video
+Contract: C3 v4 PUBLISHED
 ```

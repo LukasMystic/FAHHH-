@@ -217,6 +217,24 @@ class Store:
             }
 
 
+def with_gaps(points, value):
+    """x and y lists for a chart, with a break (None) wherever the cane sent nothing
+    for longer than STALE_AFTER_S, so an outage shows as a gap and not as a line.
+    The third list holds the point behind each x (None at a break)."""
+    xs, ys, rows = [], [], []
+    prev = None
+    for p in points:
+        if prev is not None and (p["_t"] - prev).total_seconds() > STALE_AFTER_S:
+            xs.append(prev + (p["_t"] - prev) / 2)
+            ys.append(None)
+            rows.append(None)
+        xs.append(p["_t"])
+        ys.append(value(p))
+        rows.append(p)
+        prev = p["_t"]
+    return xs, ys, rows
+
+
 def new_log_path(tag):
     return DATA_DIR / f"stage3_{tag}_{datetime.now():%Y%m%d_%H%M%S}.csv"
 

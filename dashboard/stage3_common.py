@@ -166,6 +166,7 @@ class Store:
         self.online = None               # True / False / None (unknown)
         self.broker_connected = False
         self.last_status_at = None
+        self.fresh = False               # a current status has arrived in this session (see _new_session)
         self.rejected = 0
         self.late = 0
         # The cane's clock. A session starts each time the cane connects (its "1" on
@@ -194,8 +195,11 @@ class Store:
             csv.DictWriter(f, CSV_FIELDS, extrasaction="ignore").writerow(out)
 
     def _new_session(self):
-        """The cane connected again: its uptime_s may have restarted."""
+        """The cane connected again: its uptime_s may have restarted, and nothing it sent
+        before counts as live until a status from this session arrives. History and an
+        active help request are kept (PR #15 review, quick reconnect)."""
         self.session += 1
+        self.fresh = False
         self.boot_at = None
         self.last_uptime = None
         self.maybe_restart = None
@@ -268,6 +272,7 @@ class Store:
                 if current:
                     self.status.append(row)
                     self.last_status_at = now
+                    self.fresh = True
                     self.last_uptime = row["uptime_s"]
                     self.online = True      # a current, valid status proves the cane is alive
                     # help 0 only ends help if it is newer than the message that started it
@@ -293,7 +298,7 @@ class Store:
                 "online": self.online,
                 "broker_connected": self.broker_connected,
                 "status_age_s": age,
-                "stale": age is None or age > STALE_AFTER_S,
+                "stale": age is None or age > STALE_AFTER_S or not self.fresh,
                 "rejected": self.rejected,
                 "late": self.late,
                 "help_active": self.help_active,

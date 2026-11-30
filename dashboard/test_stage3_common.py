@@ -292,6 +292,29 @@ def test_the_brokers_stored_online_flag_does_not_make_old_data_current():
     assert store.snapshot()["late"] == 1
 
 
+def test_a_quick_reconnect_does_not_show_the_previous_sessions_data_as_live():
+    # The cane drops and reconnects within 6 s: its old status is still young, but it is from
+    # the previous session, so it is not live until the new session's first status arrives
+    t0 = datetime.now() - timedelta(seconds=3)
+    store = Store(GROUND)
+    store.handle(T_STATUS, status(uptime_s=100, help=1), now=t0)
+    store.handle(T_ONLINE, b"1", now=at(t0, 2))                      # live "1": a new session
+    snap = store.snapshot()
+    assert snap["stale"] is True                                     # not live, though only 3 s old
+    assert len(snap["status"]) == 1 and snap["help_active"] is True  # history and help are kept
+    store.handle(T_STATUS, status(uptime_s=2, help=1), now=at(t0, 3))
+    snap = store.snapshot()
+    assert snap["stale"] is False and len(snap["status"]) == 2 and snap["help_active"] is True
+
+
+def test_the_brokers_stored_online_flag_keeps_live_data_live():
+    # The retained "1" sent when the dashboard (re)subscribes is not a new session
+    store = Store(GROUND)
+    store.handle(T_STATUS, status(uptime_s=100))
+    store.handle(T_ONLINE, b"1", retained=True)
+    assert store.snapshot()["stale"] is False
+
+
 def test_after_the_cane_restarts_its_new_uptime_is_current():
     t0 = datetime.now() - timedelta(seconds=20)
     store = Store(GROUND)

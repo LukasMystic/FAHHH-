@@ -1,9 +1,9 @@
 # SENTRA Stage 3 — Sensor acquisition and data logging
 **William / Role 3 · Draft, 30 November 2026.**
 
-This is the second development PR (recording-only), based on the proposed schema
-from the branch `william/docs/stage3-firmware-schema`. It does not implement
-classification, alert/SOS outputs, MQTT, camera, or any trained model. Existing
+The default mode remains recording-only (PR 2), based on the proposed schema
+from the branch `william/docs/stage3-firmware-schema`. PR 3 adds a disabled-by-default
+inference/alert/SOS bench path (see section 5), but no trained model, MQTT or camera. Existing
 Stage 2 files are unchanged. Ground classification is still a working assumption
 until the team decides; review/merge the schema PR and confirm the physical C1
 pin map before using this sketch, and revise if camera becomes primary.
@@ -13,7 +13,7 @@ Open `stage3_logging.ino` in Arduino IDE, choose the actual ESP32 board and comp
 Uses Arduino ESP32 core and built-in Wire only; no extra Arduino libraries are
 required. Verify component specifications, voltage levels and wiring with Gebi
 before connection/power. Do not connect 5 V ECHO directly to the ESP32; use hardware
-owner-approved level shifting. Do not attach actuators for this recording-only phase.
+owner-approved level shifting. Do not attach actuators for the default recording-only phase.
 This is an unvalidated student bench prototype: stationary, controlled testing only,
 no hazardous drops, platforms or use as a mobility aid.
 
@@ -67,6 +67,57 @@ results are claimed. No dependency on MQTT, Wi-Fi or trained model.
 
 ## 4. Handoff
 After schema and hardware approval, William and Stanley confirm the recording
-format/labeling workflow and inspect the real CSVs. PR 3 adds inference, alert
-logic, and SOS only after model handoff and validation. MQTT/camera are later
+format/labeling workflow and inspect the real CSVs. PR 3 prepares inference, alert
+logic, and SOS for model handoff and validation. MQTT/camera are later
 integration work, not part of this PR.
+
+## 5. PR 3 — optional on-device inference and local bench feedback (draft)
+The recording-only mode is still the default (`ENABLE_BENCH_INFERENCE=0`).
+The new branch depends on the sensor acquisition PR. Do not merge or activate
+the experimental path before PR #17 decisions, C1 hardware and C2 behavior
+are agreed; model selection is pending. No model is trained or included.
+
+- `inference_core.h`: exact four-feature ordering, invalid/gap reset, proposed
+  three-consecutive prediction stabilization, SOS 40 ms debounce + 3 s hold,
+  local latch until reboot, and provisional cue priority.
+- `model_generated.h`: placeholder returns UNKNOWN, never SAFE_FLOOR. Stanley
+  provides the reviewed actual model (true readiness flag, feature order,
+  class mapping, metrics and held-out vectors).
+- `bench_libraries.txt`: additional OLED libraries only for bench mode.
+- `tests/test_inference_core.cpp`: native unit checks, not sensor/hardware results.
+- `tests/model_parity.cpp`: checks exported candidate against held-out Python
+  feature vectors (class + confidence, tolerance 0.0001). Without a real model,
+  deliberately returns "No trained model; parity not evaluated."
+
+Feature preprocessing must match PR #17: distance_cm, signed pitch_deg,
+signed roll_deg, delta_cm (float32 subtraction of consecutive recorded-precision
+distances; reset on invalid sample, timestamp repeat/reset/wrap or gap >250 ms).
+Training excludes unlabeled or transition samples and must use held-out sessions.
+Sample precision is formatted to four decimal places before features. No
+confidence threshold or labels beyond the proposal have been finalized.
+
+**Bench-only:** install the listed OLED libraries, confirm driver/wiring and
+pin approval with Gebi, then enable the bench flag for a stationary mock setup.
+The placeholder produces only UNKNOWN; the bench path can exercise SOS/fault
+feedback but does not demonstrate genuine classification. Hazard cues take
+priority over SOS confirmation; the OLED and Serial show the local SOS latch.
+No remote acknowledgement, MQTT, camera or emergency delivery capability.
+Three samples at 8 Hz have a 250–375 ms sampling phase before inference and
+actuation, so the PRD's 300 ms target is unresolved. Echo, I2C and OLED calls
+may delay loop timing; measure actual cadence and latency before claims.
+Do not use with blind/low-vision users or in hazardous environments.
+
+Native checks (run from repository root):
+```bash
+c++ -std=c++11 -Wall -Wextra -pedantic firmware/stage3_logging/tests/test_inference_core.cpp -o /tmp/sentra_inference && /tmp/sentra_inference
+c++ -std=c++11 -Wall -Wextra -pedantic firmware/stage3_logging/tests/model_parity.cpp -o /tmp/sentra_parity
+# After reviewed model export, use real held-out vectors:
+# /tmp/sentra_parity /path/to/parity_vectors.csv
+```
+Expected vector header:
+```csv
+distance_cm,pitch_deg,roll_deg,delta_cm,expected_class,confidence
+```
+Native parity is necessary but not sufficient: run the same vectors through the
+actual ESP32 build and compare outputs, then measure class transitions, fault
+recovery, SOS latch and cue/latency behavior in supervised bench testing.

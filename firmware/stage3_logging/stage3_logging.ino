@@ -2,11 +2,27 @@
 #include <Wire.h>
 #include "config.h"
 #include "sensor_math.h"
+#if ENABLE_BENCH_INFERENCE
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include "inference_core.h"
+#include "model_generated.h"
+#endif
 
 using stage3::Sample;
 bool mpuReady = false;
 uint32_t lastMpuAttempt = 0;
 uint32_t lastSampleAt = 0;
+#if ENABLE_BENCH_INFERENCE
+stage3::FeatureWindow featureWindow;
+stage3::Stabilizer stabilizer;
+stage3::Sos sos;
+stage3::Prediction rawPrediction = stage3::unknown();
+Adafruit_SSD1306 oled(128, 64, &Wire, -1);
+bool oledReady = false;
+bool motorOn = false, buzzerOn = false, confirmingSos = false;
+uint32_t cueSince = 0, sosSince = 0, lastDisplay = 0;
+#endif
 
 bool writeRegister(uint8_t reg, uint8_t value) {
   Wire.beginTransmission(MPU_ADDRESS);
@@ -72,6 +88,54 @@ void printSample(const Sample& s) {
       s.axG, s.ayG, s.azG, s.gxDps, s.gyDps, s.gzDps, s.valid ? 1 : 0);
 }
 
+#if ENABLE_BENCH_INFERENCE
+void updateInference(const Sample& sample) {
+  stage3::Features features{};
+  const bool usable = featureWindow.update(sample, features);
+  rawPrediction = MODEL_READY && usable ? predictGround(features) : stage3::unknown();
+  if (!stage3::validPrediction(rawPrediction)) rawPrediction = stage3::unknown();
+  if (stabilizer.update(rawPrediction)) {
+    cueSince = millis();
+    Serial.printf("# CLASS_CHANGED stable=%s confidence=%.4f raw=%s\n",
+        stage3::className(stabilizer.stable.cls), stabilizer.stable.confidence,
+        stage3::className(rawPrediction.cls));
+  }
+}
+
+void applyCue(stage3::Cue cue) {
+  // Provisional active-high driver / passive buzzer; confirm physical modules.
+  if (cue.motor != motorOn) {
+    digitalWrite(PIN_MOTOR, cue.motor ? HIGH : LOW);
+    motorOn = cue.motor;
+  }
+  if (cue.buzzer != buzzerOn) {
+    if (cue.buzzer) tone(PIN_BUZZER, 1200);
+    else noTone(PIN_BUZZER);
+    buzzerOn = cue.buzzer;
+  }
+}
+
+void serviceBench(uint32_t now) {
+  if (sos.update(digitalRead(PIN_SOS) == LOW, now)) {
+    confirmingSos = true;
+    sosSince = now;
+    Serial.println("# HELP_REQUEST local latch; no remote transmission");
+  }
+  if (confirmingSos && uint32_t(now - sosSince) >= SOS_CONFIRM_MS) confirmingSos = false;
+  applyCue(stage3::cueFor(stabilizer.stable.cls, now - cueSince, confirmingSos));
+  if (oledReady && uint32_t(now - lastDisplay) >= DISPLAY_PERIOD_MS) {
+    lastDisplay = now;
+    oled.clearDisplay();
+    oled.setCursor(0, 0);
+    oled.println("SENTRA BENCH ONLY");
+    oled.println(MODEL_READY ? "MODEL CANDIDATE" : "NO TRAINED MODEL");
+    oled.println(stage3::className(stabilizer.stable.cls));
+    if (sos.latched) oled.println("SOS LATCHED");
+    oled.display();
+  }
+}
+#endif
+
 void setup() {
   Serial.begin(SERIAL_BAUD);
   pinMode(PIN_TRIG, OUTPUT);
@@ -81,17 +145,43 @@ void setup() {
   Wire.setTimeOut(I2C_TIMEOUT_MS);
   lastMpuAttempt = millis();
   mpuReady = initMpu();
+#if ENABLE_BENCH_INFERENCE
+  Serial.println("# SENTRA Stage 3: optional bench inference; CSV recording active");
+#else
   Serial.println("# SENTRA Stage 3: recording only; no classification or alerts");
+#endif
   Serial.println("t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,valid");
   lastSampleAt = millis();
+#if ENABLE_BENCH_INFERENCE
+  pinMode(PIN_SOS, INPUT_PULLUP);
+  pinMode(PIN_MOTOR, OUTPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_MOTOR, LOW);
+  digitalWrite(PIN_BUZZER, LOW);
+  oledReady = oled.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS, false, false);
+  if (oledReady) {
+    oled.setTextColor(SSD1306_WHITE);
+    oled.setTextSize(1);
+  }
+  cueSince = millis();
+  Serial.println("# BENCH inference mode; never use as a mobility aid");
+#endif
 }
 
 void loop() {
   const uint32_t now = millis();
+#if ENABLE_BENCH_INFERENCE
+  serviceBench(now);
+#endif
   if (uint32_t(now - lastSampleAt) >= SAMPLE_PERIOD_MS) {
     // No catch-up burst after a delay. The actual timestamp records gaps.
     lastSampleAt = now;
-    printSample(readSample(now));
+    const Sample sample = readSample(now);
+    printSample(sample);
+#if ENABLE_BENCH_INFERENCE
+    updateInference(sample);
+    serviceBench(millis());
+#endif
   }
   delay(1);
 }

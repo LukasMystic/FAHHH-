@@ -22,15 +22,15 @@ int main() {
 
   Stabilizer st;
   Prediction edge{Class::EDGE, .91f};
-  assert(!st.update(edge)); assert(!st.update(edge));
+  assert(!st.update(edge, 100)); assert(!st.update(edge, 100));
   assert(st.stable.cls == Class::UNKNOWN);
-  assert(st.update(edge) && st.stable.cls == Class::EDGE);
-  assert(!st.update({Class::SAFE_FLOOR, .8f}) && st.stable.cls == Class::EDGE);
-  assert(!st.update(edge)); // interrupts safe candidate
-  assert(!st.update({Class::SAFE_FLOOR, .8f}));
-  assert(!st.update({Class::SAFE_FLOOR, .9f}));
-  assert(st.update({Class::SAFE_FLOOR, .9f}) && st.stable.cls == Class::SAFE_FLOOR);
-  assert(st.update({Class::EDGE, NAN}) && st.stable.cls == Class::UNKNOWN);
+  assert(st.update(edge, 100) && st.stable.cls == Class::EDGE);
+  assert(!st.update({Class::SAFE_FLOOR, .8f}, 125) && st.stable.cls == Class::EDGE);
+  assert(!st.update(edge, 100)); // interrupts safe candidate
+  assert(!st.update({Class::SAFE_FLOOR, .8f}, 125));
+  assert(!st.update({Class::SAFE_FLOOR, .9f}, 250));
+  assert(st.update({Class::SAFE_FLOOR, .9f}, 250) && st.stable.cls == Class::SAFE_FLOOR);
+  assert(st.update({Class::EDGE, NAN}, 375) && st.stable.cls == Class::UNKNOWN);
   assert(!validPrediction({Class::EDGE, 1.01f}));
   assert(!validPrediction({Class::EDGE, -0.01f}));
 
@@ -56,6 +56,37 @@ int main() {
   assert(!cueFor(Class::SAFE_FLOOR, 0, false).motor);
   assert(cueFor(Class::SAFE_FLOOR, 0, true).motor);
   assert(cueFor(Class::UNKNOWN, 500, true).motor);
+
+  // Invalid prediction is still UNKNOWN, but the last hazard cue is briefly retained.
+  Stabilizer held;
+  held.update(edge, 0); held.update(edge, 125); held.update(edge, 250);
+  assert(held.stable.cls == Class::EDGE);
+  held.update(unknown(), 375);
+  assert(held.stable.cls == Class::UNKNOWN && held.cueClass(375) == Class::EDGE);
+  held.update(unknown(), 500);
+  assert(held.cueClass(500) == Class::EDGE);
+  assert(held.cueClass(749) == Class::EDGE);
+  assert(held.cueClass(750) == Class::UNKNOWN); // bounded, not falsely live forever
+  assert(cueFor(Class::UNKNOWN, 300, false).motor); // sustained distinct fault cue
+  held.update(edge, 750); held.update(edge, 875); held.update(edge, 1000);
+  assert(held.stable.cls == Class::EDGE && held.cueClass(1000) == Class::EDGE);
+  held.update(unknown(), 1125);
+  held.update({Class::SAFE_FLOOR, .9f}, 1250);
+  held.update({Class::SAFE_FLOOR, .9f}, 1375);
+  held.update({Class::SAFE_FLOOR, .9f}, 1500);
+  assert(held.cueClass(1500) == Class::SAFE_FLOOR);
+
+  SosConfirmation confirmation;
+  confirmation.request();
+  assert(!confirmation.update(0, true, 900));
+  assert(!confirmation.update(2000, true, 900) && confirmation.pending);
+  assert(confirmation.update(2100, false, 900));
+  assert(confirmation.update(2500, false, 900));
+  assert(!confirmation.update(2600, true, 900) && confirmation.pending);
+  assert(confirmation.update(5000, false, 900));
+  assert(confirmation.update(5899, false, 900));
+  assert(!confirmation.update(5900, false, 900) && !confirmation.pending);
+
   if (!MODEL_READY) assert(predictGround(f).cls == Class::UNKNOWN);
-  std::cout << "PASS: feature continuity/precision, stabilization, invalid predictions, SOS, cue priority and model placeholder\n";
+  std::cout << "PASS: feature continuity/precision, stabilization, invalid predictions, SOS queue, hazard hold/fault cue, cue priority and model placeholder\n";
 }

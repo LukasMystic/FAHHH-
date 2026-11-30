@@ -56,21 +56,40 @@ struct FeatureWindow {
   }
 };
 
+inline bool hazard(Class cls) { return cls == Class::EDGE || cls == Class::OBSTACLE; }
+// Provisional bench policy, not a final C2 contract. A stale hazard is a
+// local warning cue only, not a new valid prediction or confidence.
+constexpr uint32_t HAZARD_CUE_HOLD_MS = 375;
 struct Stabilizer {
   Prediction stable = unknown();
   Class candidate = Class::UNKNOWN;
   uint8_t count = 0;
+  Class heldHazard = Class::UNKNOWN;
+  uint32_t heldSince = 0;
 
-  bool update(Prediction p) {
+  Class cueClass(uint32_t now) const {
+    if (stable.cls == Class::UNKNOWN && hazard(heldHazard) &&
+        uint32_t(now - heldSince) < HAZARD_CUE_HOLD_MS) return heldHazard;
+    return stable.cls;
+  }
+
+  bool update(Prediction p, uint32_t now) {
     Class old = stable.cls;
     if (!validPrediction(p)) {
+      if (hazard(stable.cls)) {
+        heldHazard = stable.cls;
+        heldSince = now;
+      }
       stable = unknown();
       candidate = Class::UNKNOWN;
       count = 0;
     } else {
       if (candidate != p.cls) { candidate = p.cls; count = 1; }
       else if (count < 3) ++count;
-      if (count == 3) stable = p;
+      if (count == 3) {
+        stable = p;
+        heldHazard = Class::UNKNOWN;
+      }
     }
     return old != stable.cls;
   }
@@ -94,12 +113,33 @@ struct Sos {
   }
 };
 
+// Queue confirmation until the hazard cue ends. If interrupted, restart the
+// confirmation interval on the next non-hazard period instead of expiring it.
+struct SosConfirmation {
+  bool pending = false;
+  bool playing = false;
+  uint32_t started = 0;
+  void request() { pending = true; playing = false; }
+  bool update(uint32_t now, bool hazardActive, uint32_t durationMs) {
+    if (!pending) return false;
+    if (hazardActive) { playing = false; return false; }
+    if (!playing) { started = now; playing = true; }
+    if (uint32_t(now - started) >= durationMs) {
+      pending = playing = false;
+      return false;
+    }
+    return true;
+  }
+};
+
 struct Cue { bool motor, buzzer; };
 inline Cue cueFor(Class cls, uint32_t elapsed, bool confirmSos) {
   // Hazard patterns win over SOS confirmation; OLED/Serial still report SOS.
   if (cls == Class::EDGE) return {true, elapsed % 200 < 100};
   if (cls == Class::OBSTACLE) return {elapsed % 500 < 250, elapsed % 800 < 200};
-  if (cls == Class::UNKNOWN) return {confirmSos || elapsed % 1500 < 120, elapsed % 1500 < 120};
+  // Provisional distinct fault cue, more noticeable than the old short blip.
+  // SOS confirmation may extend motor-on but must not suppress fault audio.
+  if (cls == Class::UNKNOWN) return {confirmSos || elapsed % 1000 < 500, elapsed % 1000 < 500};
   return {confirmSos, false};
 }
 }

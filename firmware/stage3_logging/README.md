@@ -79,7 +79,7 @@ are agreed; model selection is pending. No model is trained or included.
 
 - `inference_core.h`: exact four-feature ordering, invalid/gap reset, proposed
   three-consecutive prediction stabilization, SOS 40 ms debounce + 3 s hold,
-  local latch until reboot, and provisional cue priority.
+  local latch until reboot, queued confirmation, and provisional cue priority.
 - `model_generated.h`: placeholder returns UNKNOWN, never SAFE_FLOOR. Stanley
   provides the reviewed actual model (true readiness flag, feature order,
   class mapping, metrics and held-out vectors).
@@ -100,7 +100,16 @@ confidence threshold or labels beyond the proposal have been finalized.
 pin approval with Gebi, then enable the bench flag for a stationary mock setup.
 The placeholder produces only UNKNOWN; the bench path can exercise SOS/fault
 feedback but does not demonstrate genuine classification. Hazard cues take
-priority over SOS confirmation; the OLED and Serial show the local SOS latch.
+priority over SOS confirmation; confirmation waits until a hazard cue ends,
+and restarts if interrupted. The OLED and Serial show the local SOS latch.
+There is **no explicit SOS clear/reset action yet**; reboot clears the volatile
+latch. Do not demonstrate the acknowledgement/clear lifecycle as finished.
+A missing/invalid sample still produces UNKNOWN, not a fabricated class.
+For bench testing only, the last hazard cue is retained up to 375 ms while
+prediction validity is lost; then a distinct persistent fault pattern replaces it
+(500 ms on/off). The OLED distinguishes the held hazard cue from the unavailable
+prediction. Both durations and patterns are provisional C2 choices and need team
+approval and physical verification; they do not establish safe operation.
 No remote acknowledgement, MQTT, camera or emergency delivery capability.
 Three samples at 8 Hz have a 250–375 ms sampling phase before inference and
 actuation, so the PRD's 300 ms target is unresolved. Echo, I2C and OLED calls
@@ -121,3 +130,19 @@ distance_cm,pitch_deg,roll_deg,delta_cm,expected_class,confidence
 Native parity is necessary but not sufficient: run the same vectors through the
 actual ESP32 build and compare outputs, then measure class transitions, fault
 recovery, SOS latch and cue/latency behavior in supervised bench testing.
+
+
+## 6. PR #19 review follow-up (proposed)
+- No-echo representation and the approximately 1 s window feature vector
+  (distance statistics/slope, pitch/roll mean, acceleration variance) are **D3
+  decisions pending team alignment**. The existing four-feature contract and
+  CSV header are intentionally unchanged pending PR #18/schema review.
+  No echo is not equivalent to a confirmed edge; a sensor fault must remain
+  distinguishable from a real ground class. Agree the data representation,
+  missing-value policy, units, feature order, warm-up and latency budget with
+  Stanley before training and deployment.
+- Timing instrumentation emits a diagnostic `# TIMING` line every ~5 s:
+  observed sample rate, max sample gap, max sensor-read time, max OLED transfer
+  time and max loop duration. The recorder ignores these lines, and the
+  dataset schema stays unchanged. Compare recording-only and OLED bench modes
+  on the actual ESP32; no measured timings are claimed yet.

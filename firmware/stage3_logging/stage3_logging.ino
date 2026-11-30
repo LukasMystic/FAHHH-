@@ -13,15 +13,43 @@ using stage3::Sample;
 bool mpuReady = false;
 uint32_t lastMpuAttempt = 0;
 uint32_t lastSampleAt = 0;
+struct TimingStats {
+  uint32_t windowStartMs = 0, lastSampleMs = 0;
+  uint32_t sampleCount = 0, sampleGapMaxMs = 0;
+  uint32_t readMaxUs = 0, oledMaxUs = 0, loopMaxUs = 0;
+  bool hasSample = false;
+  void sampleStarted(uint32_t now) {
+    if (hasSample) {
+      const uint32_t gap = now - lastSampleMs;
+      if (gap > sampleGapMaxMs) sampleGapMaxMs = gap;
+    }
+    lastSampleMs = now;
+    hasSample = true;
+    ++sampleCount;
+  }
+  void report(uint32_t now) {
+    const uint32_t elapsed = now - windowStartMs;
+    if (elapsed < 5000) return;
+    const float rate = elapsed ? 1000.0f * sampleCount / elapsed : 0.0f;
+    Serial.printf("# TIMING window_ms=%lu samples=%lu rate_hz=%.3f gap_max_ms=%lu read_max_us=%lu oled_max_us=%lu loop_max_us=%lu\n",
+        (unsigned long)elapsed, (unsigned long)sampleCount, rate,
+        (unsigned long)sampleGapMaxMs, (unsigned long)readMaxUs,
+        (unsigned long)oledMaxUs, (unsigned long)loopMaxUs);
+    windowStartMs = now;
+    sampleCount = sampleGapMaxMs = readMaxUs = oledMaxUs = loopMaxUs = 0;
+  }
+} timing;
 #if ENABLE_BENCH_INFERENCE
 stage3::FeatureWindow featureWindow;
 stage3::Stabilizer stabilizer;
 stage3::Sos sos;
+stage3::SosConfirmation sosConfirmation;
+stage3::Class previousCue = stage3::Class::UNKNOWN;
 stage3::Prediction rawPrediction = stage3::unknown();
 Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 bool oledReady = false;
-bool motorOn = false, buzzerOn = false, confirmingSos = false;
-uint32_t cueSince = 0, sosSince = 0, lastDisplay = 0;
+bool motorOn = false, buzzerOn = false;
+uint32_t cueSince = 0, lastDisplay = 0;
 #endif
 
 bool writeRegister(uint8_t reg, uint8_t value) {
@@ -94,8 +122,7 @@ void updateInference(const Sample& sample) {
   const bool usable = featureWindow.update(sample, features);
   rawPrediction = MODEL_READY && usable ? predictGround(features) : stage3::unknown();
   if (!stage3::validPrediction(rawPrediction)) rawPrediction = stage3::unknown();
-  if (stabilizer.update(rawPrediction)) {
-    cueSince = millis();
+  if (stabilizer.update(rawPrediction, millis())) {
     Serial.printf("# CLASS_CHANGED stable=%s confidence=%.4f raw=%s\n",
         stage3::className(stabilizer.stable.cls), stabilizer.stable.confidence,
         stage3::className(rawPrediction.cls));
@@ -117,12 +144,16 @@ void applyCue(stage3::Cue cue) {
 
 void serviceBench(uint32_t now) {
   if (sos.update(digitalRead(PIN_SOS) == LOW, now)) {
-    confirmingSos = true;
-    sosSince = now;
+    sosConfirmation.request();
     Serial.println("# HELP_REQUEST local latch; no remote transmission");
   }
-  if (confirmingSos && uint32_t(now - sosSince) >= SOS_CONFIRM_MS) confirmingSos = false;
-  applyCue(stage3::cueFor(stabilizer.stable.cls, now - cueSince, confirmingSos));
+  const stage3::Class cueClass = stabilizer.cueClass(now);
+  if (cueClass != previousCue) {
+    previousCue = cueClass;
+    cueSince = now;
+  }
+  const bool confirmingSos = sosConfirmation.update(now, stage3::hazard(cueClass), SOS_CONFIRM_MS);
+  applyCue(stage3::cueFor(cueClass, now - cueSince, confirmingSos));
   if (oledReady && uint32_t(now - lastDisplay) >= DISPLAY_PERIOD_MS) {
     lastDisplay = now;
     oled.clearDisplay();
@@ -130,8 +161,12 @@ void serviceBench(uint32_t now) {
     oled.println("SENTRA BENCH ONLY");
     oled.println(MODEL_READY ? "MODEL CANDIDATE" : "NO TRAINED MODEL");
     oled.println(stage3::className(stabilizer.stable.cls));
+    if (cueClass != stabilizer.stable.cls) oled.println("LAST HAZARD CUE");
     if (sos.latched) oled.println("SOS LATCHED");
+    const uint32_t displayStart = micros();
     oled.display();
+    const uint32_t displayUs = micros() - displayStart;
+    if (displayUs > timing.oledMaxUs) timing.oledMaxUs = displayUs;
   }
 }
 #endif
@@ -152,6 +187,7 @@ void setup() {
 #endif
   Serial.println("t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,valid");
   lastSampleAt = millis();
+  timing.windowStartMs = lastSampleAt;
 #if ENABLE_BENCH_INFERENCE
   pinMode(PIN_SOS, INPUT_PULLUP);
   pinMode(PIN_MOTOR, OUTPUT);
@@ -169,6 +205,7 @@ void setup() {
 }
 
 void loop() {
+  const uint32_t loopStart = micros();
   const uint32_t now = millis();
 #if ENABLE_BENCH_INFERENCE
   serviceBench(now);
@@ -176,7 +213,11 @@ void loop() {
   if (uint32_t(now - lastSampleAt) >= SAMPLE_PERIOD_MS) {
     // No catch-up burst after a delay. The actual timestamp records gaps.
     lastSampleAt = now;
+    timing.sampleStarted(now);
+    const uint32_t readStart = micros();
     const Sample sample = readSample(now);
+    const uint32_t readUs = micros() - readStart;
+    if (readUs > timing.readMaxUs) timing.readMaxUs = readUs;
     printSample(sample);
 #if ENABLE_BENCH_INFERENCE
     updateInference(sample);
@@ -184,4 +225,7 @@ void loop() {
 #endif
   }
   delay(1);
+  const uint32_t loopUs = micros() - loopStart;
+  if (loopUs > timing.loopMaxUs) timing.loopMaxUs = loopUs;
+  timing.report(millis());
 }

@@ -111,6 +111,7 @@ device/online   "1" after every connect, "0" as Last Will (both retained)
 - Event names are `UPPER_SNAKE_CASE`.
 - `uptime_s` must only go up between two connects (it restarts after a reboot): the dashboard uses it to tell current messages from late ones.
 - `help` in the status is 1 for as long as a help request is active, as in v4.
+- **Still open for C3 v5 (team decision):** what ends help on the cane and whether a companion acknowledges it (`HELP_CLEARED` is the message either way), whether the cane sends a status right away on SOS or waits for the next heartbeat, and whether a `HELP_REQUEST` sent while offline is re-sent. The dashboard handles all of these options. See `STAGE3.md` §11.
 - Messages carry readings only, never names: the broker is public, so anyone can read them.
 
 ### Files

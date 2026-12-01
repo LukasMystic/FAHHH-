@@ -3,3 +3,5 @@ python-dotenv
 plotly
 pandas
 dash>=2.16
+streamlit>=1.50    # Stage 3 dashboard (app.py)
+pytest              # automated tests (test_stage3_common.py)

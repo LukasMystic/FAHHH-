@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from record import Clock, DATASET_FIELDS, SERIAL_FIELDS, dataset_row, parse_sample
+from record import Clock, DATASET_FIELDS, SERIAL_FIELDS, dataset_row, parse_sample, progress_message
 
 VALID = "125,50,10,-5,0,0,1,0,0,0,1"
 
@@ -34,6 +34,14 @@ class RecorderTests(unittest.TestCase):
                      VALID.replace("125,", "-1,"), VALID.replace("125,", "4294967296,"),
                      VALID.replace(",50,", ",bad,")]:
             self.assertIsNone(parse_sample(line))
+
+    def test_active_label_reminder(self):
+        active = progress_message(40, 32, 1, 0, "EDGE")
+        self.assertIn("active label=EDGE", active)
+        self.assertIn("press 0 + Enter before moving", active)
+        cleared = progress_message(40, 32, 1, 0, "")
+        self.assertIn("active label=(unlabeled)", cleared)
+        self.assertIn("select a label only once settled", cleared)
 
     def test_timestamp_reset_repeat_wrap(self):
         clock = Clock()

@@ -11,6 +11,7 @@ SERIAL_FIELDS = "t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dp
 DATASET_FIELDS = SERIAL_FIELDS + ["label", "session_id"]
 LABELS = {"0": "", "1": "SAFE_FLOOR", "2": "EDGE", "3": "OBSTACLE"}
 TRANSITION_SECONDS = 0.25
+REMINDER_ROWS = 40  # about 5 s at nominal 8 Hz
 
 def parse_sample(line):
     """Ignore debug lines, headers, malformed rows; keep invalid rows for QA."""
@@ -39,6 +40,12 @@ def dataset_row(parsed, label, session, settled):
     if label not in LABELS.values():
         raise ValueError("Unknown label")
     return cols + [label if valid and settled else "", session]
+
+def progress_message(count, labeled, invalid, skipped, label):
+    reminder = ("; press 0 + Enter before moving" if label
+                else "; select a label only once settled")
+    return ("rows=%d labeled=%d invalid=%d skipped=%d | active label=%s%s"
+            % (count, labeled, invalid, skipped, label or "(unlabeled)", reminder))
 
 class Clock:
     def __init__(self):
@@ -77,7 +84,8 @@ def main():
             if key in LABELS:
                 with lock:
                     state.update(label=LABELS[key], changed=time.monotonic())
-                print("Label:", LABELS[key] or "(unlabeled)")
+                print("Label:", LABELS[key] or "(unlabeled)",
+                      "— press 0 + Enter before moving" if LABELS[key] else "— label only once settled")
 
     clock = Clock()
     count = labeled = invalid = skipped = 0
@@ -111,8 +119,10 @@ def main():
                 count += 1
                 labeled += bool(row[-2])
                 invalid += not parsed[2]
-                if count % 80 == 0:
-                    print("rows=%d labeled=%d invalid=%d skipped=%d" % (count, labeled, invalid, skipped))
+                if count % REMINDER_ROWS == 0:
+                    with lock:
+                        active_label = state["label"]
+                    print(progress_message(count, labeled, invalid, skipped, active_label), flush=True)
     except KeyboardInterrupt:
         print("\nStopped.")
     finally:

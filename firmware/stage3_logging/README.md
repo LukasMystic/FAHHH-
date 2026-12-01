@@ -29,6 +29,11 @@ t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,valid
 ```
 Diagnostics begin with #. Invalid measurements can be nan; valid=0 rows are
 retained for QA, not labeled. No synthetic rows are emitted.
+**Pending D3:** a no-echo result can be useful ground-classifier input but is
+currently treated as invalid. Propose separating echo availability from IMU
+validity in the dataset (e.g. an explicit echo_ok field); no schema or valid
+semantics change is implemented until PR #17 is agreed. Do not collect training
+data under this provisional schema.
 
 ## 2. Record a session
 From repository root:
@@ -44,6 +49,10 @@ The output must be a new file. Recorder appends label and session_id, matching t
 proposed schema. Use 1/2/3 then Enter to label SAFE_FLOOR/EDGE/OBSTACLE; 0 clears
 label. This is a proposed laptop labeling workflow, not the final team decision.
 Use 0 before moving between controlled observations; label only once settled.
+The terminal repeats the active label and a clear-before-moving reminder every
+40 saved rows (about 5 s at nominal 8 Hz). Labels still remain active until
+changed; this reminder is not hold-to-label and cannot prevent all operator
+errors. Decide the final labeling method with the team at D3.
 There is a brief unlabeled period after changes; operator labeling is still
 approximate (USB/terminal buffering), so review transition neighborhoods and gaps
 offline; do not treat adjacent rows as independent. Ctrl+C stops and preserves CSV.

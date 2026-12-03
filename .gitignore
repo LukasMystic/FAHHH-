@@ -1,5 +1,6 @@
 # Secrets (never commit)
 firmware/secrets.h
+tests/connectivity/stage3_real_esp32/secrets.h
 dashboard/.env
 .env
 

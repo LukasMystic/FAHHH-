@@ -30,7 +30,7 @@ class RecorderTests(unittest.TestCase):
             self.assertEqual(dataset_row(parsed, "SAFE_FLOOR", "s1", True)[-2], "")
 
     def test_ignore_bad_lines(self):
-        for line in ["# diagnostic", ",".join(SERIAL_FIELDS), "", "1,2,3", VALID[:-1]+"2",
+        for line in ["# diagnostic", "# FUSION t_ms=125 bno_pitch_deg=8.0 bno_roll_deg=-6.0", ",".join(SERIAL_FIELDS), "", "1,2,3", VALID[:-1]+"2",
                      VALID.replace("125,", "-1,"), VALID.replace("125,", "4294967296,"),
                      VALID.replace(",50,", ",bad,")]:
             self.assertIsNone(parse_sample(line))

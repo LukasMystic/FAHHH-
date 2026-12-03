@@ -1,7 +1,8 @@
-# SENTRA Stage 3 — Sensor acquisition and data logging
-**William / Role 3 · Draft, 30 November 2026.**
+# SENTRA Stage 3 — BNO055 IMUPLUS bench firmware
+**William / Role 3 · Temporary bench variant of PR #18.**
 
-This is the second development PR (recording-only), based on the proposed schema
+This variant uses a BNO055 while the MPU6050 is unavailable. The MPU6050 remains
+the intended team sensor. This sketch is recording-only and based on the proposed schema
 from the branch `william/docs/stage3-firmware-schema`. It does not implement
 classification, alert/SOS outputs, MQTT, camera, or any trained model. Existing
 Stage 2 files are unchanged. Ground classification is still a working assumption
@@ -11,7 +12,11 @@ pin map before using this sketch, and revise if camera becomes primary.
 ## 1. Firmware
 Open `stage3_logging.ino` in Arduino IDE, choose the actual ESP32 board and compile.
 Uses Arduino ESP32 core and built-in Wire only; no extra Arduino libraries are
-required. Verify component specifications, voltage levels and wiring with Gebi
+required. The bench sketch configures SDA GPIO 21 and SCL GPIO 22 at 100 kHz.
+The sketch defaults to address `0x28`; set `BNO055_ADDRESS` to `0x29` if selected
+by the breakout. Confirm the board's power and logic-level requirements and
+align the breakout's X/Y/Z axes to the intended cane frame before comparing tilt.
+Verify component specifications, voltage levels and wiring with Gebi
 before connection/power. Do not connect 5 V ECHO directly to the ESP32; use hardware
 owner-approved level shifting. Do not attach actuators for this recording-only phase.
 This is an unvalidated student bench prototype: stationary, controlled testing only,
@@ -20,8 +25,14 @@ no hazardous drops, platforms or use as a mobility aid.
 Nominal sample cadence is 125 ms (8 Hz); elapsed timestamps reflect actual timing,
 not guaranteed 8 Hz. Echo and I2C have bounded timeouts, IMU initialization retries,
 and invalid readings remain invalid rather than implying a safe class. Boot/reset
-starts a new session. Pitch/roll are accelerometer-only estimates; mounting and
-motion affect results. Raw slant distance is not measured vertical height.
+starts a new session. The CSV pitch/roll fields use the same accelerometer-only
+formula as PR #18. BNO055 axes, mounting, and motion affect the readings.
+The sketch also emits `# FUSION t_ms=… bno_pitch_deg=… bno_roll_deg=…` for
+timestamp-matched comparison in the Serial Monitor. Those angles are the sensor's
+native IMUPLUS output. Verify sign and axis conventions at known poses before
+comparing the two estimates. The recorder ignores those diagnostic lines.
+Keep BNO055 logs as separate pilot data and record the sensor and mounting
+with the session metadata. Raw slant distance is not measured vertical height.
 
 Serial at 115200, one row per sample:
 ```text
@@ -68,11 +79,13 @@ python3 -m unittest discover -s firmware/stage3_logging/tests -v
 ```
 
 Native unit vectors are artificial and only test math and parsing, not evidence
-of physical sensor measurements. The Arduino ESP32 toolchain and actual device
-were not available when preparing this draft. Hardware compile/flash and bench
-checks must be recorded separately: CSV header, valid reading, sensor disconnect,
+of physical sensor measurements. ESP32 compilation and physical bench checks
+are pending for this variant. Record the results separately: CSV header, valid reading, sensor disconnect,
 timestamp gaps, actual cadence, and labeling session reset. No real data or hardware
 results are claimed. No dependency on MQTT, Wi-Fi or trained model.
+At the bench, compare stationary level and known pitch/roll poses, then a
+controlled hand sweep. Check sign, stability, disconnection/recovery, and
+sample gaps with fusion diagnostics enabled.
 
 ## 4. Handoff
 After schema and hardware approval, William and Stanley confirm the recording

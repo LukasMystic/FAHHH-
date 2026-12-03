@@ -24,15 +24,25 @@ inline float distanceFromEcho(uint32_t durationUs) {
   return durationUs && cm > 0.0f && cm <= 400.0f ? cm : NAN;
 }
 
-inline bool decodeImu(const uint8_t* data, Sample& s) {
-  // Register block: accelerometer XYZ, temperature (ignored), gyroscope XYZ.
-  s.axG = decodeWord(data[0], data[1]) / 16384.0f;
-  s.ayG = decodeWord(data[2], data[3]) / 16384.0f;
-  s.azG = decodeWord(data[4], data[5]) / 16384.0f;
-  s.gxDps = decodeWord(data[8], data[9]) / 131.0f;
-  s.gyDps = decodeWord(data[10], data[11]) / 131.0f;
-  s.gzDps = decodeWord(data[12], data[13]) / 131.0f;
-  // Accelerometer-only tilt estimate, not a fused attitude solution.
+// Page 0, 24 bytes from ACC_DATA_X_LSB (0x08) to EUL_Pitch_MSB (0x1F).
+constexpr uint8_t BNO055_DATA_START = 0x08;
+constexpr uint8_t BNO055_DATA_SIZE = 24;
+
+inline bool decodeBno055(const uint8_t (&data)[BNO055_DATA_SIZE], Sample& s,
+                         float& fusedPitchDeg, float& fusedRollDeg) {
+  constexpr float LSB_PER_G = 100.0f * 9.80665f;
+  constexpr float LSB_PER_DPS = 16.0f;
+  constexpr float LSB_PER_DEG = 16.0f;
+  s.axG = decodeWord(data[1], data[0]) / LSB_PER_G;
+  s.ayG = decodeWord(data[3], data[2]) / LSB_PER_G;
+  s.azG = decodeWord(data[5], data[4]) / LSB_PER_G;
+  s.gxDps = decodeWord(data[13], data[12]) / LSB_PER_DPS;
+  s.gyDps = decodeWord(data[15], data[14]) / LSB_PER_DPS;
+  s.gzDps = decodeWord(data[17], data[16]) / LSB_PER_DPS;
+  fusedRollDeg = decodeWord(data[21], data[20]) / LSB_PER_DEG;
+  fusedPitchDeg = decodeWord(data[23], data[22]) / LSB_PER_DEG;
+
+  // Preserve the logger's accelerometer-only formula. Fusion is a separate diagnostic.
   const float norm = sqrtf(s.axG*s.axG + s.ayG*s.ayG + s.azG*s.azG);
   if (norm < 0.1f) return false;
   constexpr float RAD_TO_DEG_F = 57.295779513f;

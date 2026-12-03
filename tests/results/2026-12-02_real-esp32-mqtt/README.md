@@ -20,7 +20,7 @@
 |---|---|---|
 | Wi-Fi and broker connection | `[NET] MQTT connected in 1279 ms` over TLS on port 8883 | Pass |
 | Messages delivered | `[TEST] uptime=15s mqtt=up published=6 failed=0 dropped=2 connects=1 lastConnectMs=1279 loopMaxMs=11`. The 2 dropped were made before the broker connection and are skipped by design (QoS 0, no queue while offline) | Pass |
-| The network never holds up the main loop | `loopMaxMs` 10–11 ms in Serial and on the dashboard; the loop's own pause is 10 ms | Pass |
+| The network never holds up the main loop | Maximum `loopMaxMs` observed in this run: 10–11 ms, in Serial and on the dashboard; the loop's own pause is 10 ms. This is the measured maximum for this setup (home Wi-Fi, no sensors), not a guarantee | Pass |
 | Dashboard shows the real board | *Online*, *Connected*, updated 0 s ago, confidence 50%, readings Wi-Fi signal 100%, free heap 160 kB, loop max 10 ms, cane uptime 3 min. Screenshot `real-01` | Pass |
 | Unplugged: *No data* | Last status 12:42:51. *No data* on screen at 11 s (screenshot `real-02`); the switch itself happens at 6 s by design and was not timed | Pass |
 | Unplugged: Last Will → *Offline* | Broker sent `device/online = 0` at **12:43:36, 45 s** after the last status (keep-alive 30 s × 1.5, as with the fake cane on 30 Nov). Screenshot `real-03` | Pass |
@@ -49,3 +49,14 @@ After the fake cane was stopped (its `device/online = 0` at 12:40:54), the dashb
 - No sensors, model or SOS button: class, confidence and `help` are not real.
 - TLS without certificate verification. The firmware should verify the broker's certificate.
 - Home Wi-Fi only; the phone hotspot did not connect from the ESP32 (the ESP32-CAM had the same problem).
+
+## Change after this run (PR #21 review, 3 Dec)
+
+The run above used commit `81161ec`. Afterwards, at William's request, the sketch was changed so that telemetry only starts once `publish()` has accepted the retained `online = 1` after each connect (written to the connection; at QoS 0 the broker sends no confirmation); a failed publish is logged (`[NET] online 1 publish FAILED …`) and retried every second. The results above are from the earlier version. **Re-run with the change, 3 Dec about 22:19 WIB** (same board and home Wi-Fi, dashboard on `main` in Live mode):
+
+| Check | Result | Status |
+|---|---|---|
+| Compiles (Arduino IDE, ESP32 Dev Module) | Done compiling | Pass |
+| Telemetry after the online marker | `[TEST] uptime=100s mqtt=up published=55 failed=0 dropped=3 connects=1 lastConnectMs=2920`; dashboard shows the cane *Online*. Telemetry can only flow after `publish()` has accepted the online `1`, so the announcement went through. The `[NET] online 1 published …` line itself was lost in the boot noise at the start of the Serial log and is not shown here | Pass |
+| Main loop | Maximum `loopMaxMs` observed: 10–11 ms (uptime 10–100 s) | Pass |
+

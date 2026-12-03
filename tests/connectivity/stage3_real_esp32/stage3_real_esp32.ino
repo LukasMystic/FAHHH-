@@ -71,6 +71,11 @@ void mqttTask(void*) {
   bool tried = false;
   uint32_t lastTry = 0, wifiSince = millis();
   bool wifiReported = false;
+  // Telemetry waits until publish() accepts the retained online "1" (PR #21 review): the dashboard
+  // uses that "1" to start a new session, so readings must never resume without it. At QoS 0,
+  // "accepted" means written to the connection; the broker sends no confirmation.
+  bool announced = false, announceTried = false;
+  uint32_t lastAnnounce = 0, announceFailed = 0;
 
   for (;;) {
     if (WiFi.status() != WL_CONNECTED) {
@@ -92,6 +97,8 @@ void mqttTask(void*) {
     }
     if (!mqtt.connected()) {
       mqttReady.store(false);
+      announced = false;
+      announceTried = false;
       while (xQueueReceive(txQueue, &m, 0) == pdTRUE) {}
       if (!tried || millis() - lastTry >= 5000UL) {
         tried = true;
@@ -102,9 +109,8 @@ void mqttTask(void*) {
         lastConnectMs.store(millis() - t0);
         if (ok) {
           connects++;
-          mqtt.publish(T_ONLINE, "1", true);   // "1", retained, after every connect (C3)
-          mqttReady.store(true);
           Serial.printf("[NET] MQTT connected in %lu ms\n", (unsigned long)lastConnectMs.load());
+          // The online "1" is sent just below, before any telemetry.
         } else {
           Serial.printf("[NET] MQTT connect FAILED after %lu ms, state=%d\n",
                         (unsigned long)lastConnectMs.load(), mqtt.state());
@@ -114,6 +120,24 @@ void mqttTask(void*) {
       continue;
     }
     mqtt.loop();
+    if (!announced) {
+      // "1", retained, after every connect (C3). Retry every 1 s until it is accepted.
+      if (!announceTried || millis() - lastAnnounce >= 1000UL) {
+        announceTried = true;
+        lastAnnounce = millis();
+        if (mqtt.publish(T_ONLINE, "1", true)) {
+          announced = true;
+          mqttReady.store(true);
+          Serial.println("[NET] online 1 published (retained); telemetry on");
+        } else {
+          announceFailed++;
+          Serial.printf("[NET] online 1 publish FAILED (%lu so far); telemetry held back, retrying in 1 s\n",
+                        (unsigned long)announceFailed);
+        }
+      }
+      vTaskDelay(pdMS_TO_TICKS(10));
+      continue;
+    }
     if (xQueueReceive(txQueue, &m, 0) == pdTRUE) {
       if (mqtt.publish(m.event ? T_EVENTS : T_STATUS, m.json)) published++;
       else publishFailed++;

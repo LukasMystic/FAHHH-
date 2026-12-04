@@ -1,5 +1,7 @@
 # Bench wiring and part tests (Stage 3): 3 Dec 2026
 
+> **Update 4 Dec:** the IMU is now an **MPU6050 (GY-521) at 0x68**, not the BNO055 (it came soldered into its owner's board). Current wiring: `tests/bench/WIRING.md`; test with everything together: `../2026-12-04_all-parts-mpu6050/`.
+
 | | |
 |---|---|
 | **Date** | Thu 3 Dec 2026, 19:10–22:00 WIB |

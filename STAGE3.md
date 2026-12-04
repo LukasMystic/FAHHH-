@@ -2,7 +2,7 @@
 
 The working brief for Stage 3, for the four of us **and** for any AI agent working for one of us. Read it after `AGENTS.md`.
 
-> **Status: working draft, updated Thu 3 Dec 2026, 15:50 WIB** (Stanley, with Claude). `AGENTS.md` is still the Stage 2 version; until the team agrees a new one, this file is the Stage 3 brief. Scope, roles, the parts plan and the timeline were **agreed by all four on 30 Nov**; on **Wed 2 Dec** the team chose **both models** and a new split of work (reported by Stanley, 2 Dec 22:30–22:49). Anything still marked **Proposed** needs all four 👍 (`AGENTS.md` §4); agents: don't treat it as decided.
+> **Status: working draft, updated Fri 4 Dec 2026, 12:00 WIB** (Stanley, with Claude). `AGENTS.md` is still the Stage 2 version; until the team agrees a new one, this file is the Stage 3 brief. Scope, roles, the parts plan and the timeline were **agreed by all four on 30 Nov**; on **Wed 2 Dec** the team chose **both models** and a new split of work (reported by Stanley, 2 Dec 22:30–22:49). Anything still marked **Proposed** needs all four 👍 (`AGENTS.md` §4); agents: don't treat it as decided.
 >
 > **§14 is the live working context** (Stanley's rule, 30 Nov): whoever works on SENTRA, human or agent, reads it first and updates it after every step.
 
@@ -13,9 +13,9 @@ The working brief for Stage 3, for the four of us **and** for any AI agent worki
 - Stage 2 was submitted at the end of October, and the team passed to **Stage 3: "AI: Crafting Thoughts for Machines"**.
 - Stage 3 means building SENTRA for real, with a **machine-learning model** at its core, a Streamlit dashboard, a `.docx` report and a 3–7 minute `.mp4` video.
 - We continue the Stage 2 theme (SENTRA, a smart white cane for blind and low-vision KRL passengers). The guideline allows this.
-- **Decided Wed 2 Dec: both models.** The **ground classifier** (HC-SR04 + IMU, F1) **and** the **guiding-block camera** (ESP32-CAM + Edge Impulse, F5). The HC-SR04 is Gebi's own; the IMU is a **BNO055 borrowed from a friend** (3 Dec; pins already soldered, so it replaces the MPU6050 we planned to buy).
-- **Parts:** buy-now order paid 30 Nov (Rp126.502); second order 3 Dec (HC-SR04 bracket and ESP32-CAM case, Rp36.900). **Spent so far: Rp163.402** of the Rp1.000.000 limit (§7).
-- **Done so far:** Streamlit dashboard (F4) merged (PR #15, 1 Dec); tested with the fake cane and, on 2 Dec, with the **real ESP32 over HiveMQ** (PR from `stanley/test/real-esp32-mqtt`, open). ESP32-CAM works (2 Dec). This brief is on `main` (PR #16). William's firmware PRs #17–#19 need updating for the BNO055 and for D3 (§14).
+- **Decided Wed 2 Dec: both models.** The **ground classifier** (HC-SR04 + IMU, F1) **and** the **guiding-block camera** (ESP32-CAM + Edge Impulse, F5). The HC-SR04 is Gebi's own; the IMU is an **MPU6050 (GY-521, pins pre-soldered), bought Fri 4 Dec**: the borrowed BNO055 arrived soldered into its owner's own board (a XIAO ESP32-C3 build), so it couldn't be used without changing that board.
+- **Parts:** buy-now order paid 30 Nov (Rp126.502); second order 3 Dec (HC-SR04 bracket and ESP32-CAM case, Rp36.900); third order 4 Dec (MPU6050, Rp59.400). **Spent so far: Rp222.802** of the Rp1.000.000 limit (§7).
+- **Done so far:** Streamlit dashboard (F4) merged (PR #15, 1 Dec); tested with the fake cane and, on 2 Dec, with the **real ESP32 over HiveMQ** (PR from `stanley/test/real-esp32-mqtt`, open). ESP32-CAM works (2 Dec). This brief is on `main` (PR #16). **All bench parts work together on the real ESP32, MPU6050 included (4 Dec)**; wiring handover for Gebi: `tests/bench/WIRING.md`. William's firmware PRs #17–#19 need D3; #22 (BNO055) no longer applies, the IMU reader goes back to the MPU6050 (§14).
 - **This week:** Thu 3 Dec Stanley wires everything on the breadboard → Fri 4 Dec Gebi solders and finishes the build → **Sat 5 Dec: data collection and video at 5 stations** (§9).
 - **Submission deadline: Fri 11 Dec** (set by the committee, 30 Nov). There is no buffer day after it, so we aim to submit on Thu 10 Dec at night.
 
@@ -41,7 +41,7 @@ All four agreed this scope on 30 Nov (§4). On Wed 2 Dec the team chose **both m
 
 | ID | Feature | Priority |
 |---|---|---|
-| F1 | Ground classifier: HC-SR04 + IMU (borrowed BNO055) → *Safe floor* / *Edge or step down* / *Obstacle ahead*, trained in scikit-learn, running on the ESP32 | Must (decided 2 Dec) |
+| F1 | Ground classifier: HC-SR04 + IMU (MPU6050, from 4 Dec) → *Safe floor* / *Edge or step down* / *Obstacle ahead*, trained in scikit-learn, running on the ESP32 | Must (decided 2 Dec) |
 | F2 | Alerts driven by the prediction: vibration, buzzer, OLED | Must |
 | F3 | SOS button (3 s hold); what is agreed and what is pending: §11 | Must |
 | F4 | Streamlit companion dashboard, with simulation mode | Must (merged 1 Dec) |
@@ -80,11 +80,12 @@ All four agreed this scope on 30 Nov (§4). On Wed 2 Dec the team chose **both m
 | 2 Dec | HC-SR04: Gebi's own, not bought | Fact |
 | 3 Dec | **BNO055 (borrowed) instead of the MPU6050**: the seller of a pre-soldered MPU6050 didn't reply. Firmware must change (I2C 0x28, different registers) | Stanley; William to update the firmware |
 | 3 Dec | Second Shopee order: HC-SR04 bracket + ESP32-CAM case, Rp36.900 (§7) | Paid by Stanley |
+| 4 Dec | **MPU6050 after all** (GY-521, pins pre-soldered, same-day delivery, Rp59.400, §7): the borrowed BNO055 is soldered into its owner's XIAO ESP32-C3 board and can't be used without soldering on it or reprogramming it. Firmware goes back to the MPU6050 (I2C 0x68, register 0x3B) | Stanley; William to switch the IMU reader back |
 
 ## 5. How it works
 
 ```
-Sensors (HC-SR04, BNO055) ──► ESP32: ground classifier  ──► vibration / buzzer / OLED
+Sensors (HC-SR04, MPU6050) ──► ESP32: ground classifier  ──► vibration / buzzer / OLED
 ESP32-CAM (F5) ──UART──────────►      │  SOS button
                                       ▼
                      MQTT (TLS) ► HiveMQ public broker ► Streamlit dashboard (companion)
@@ -142,19 +143,30 @@ Not bought: the power bank (Stanley's own, USB-A), cable ties and double-sided f
 | HC-SR04 mounting bracket | Automation All (Star+), Kab. Tangerang | Rp7.000 | 3 Dec (4-hour delivery) |
 | ESP32-CAM case, for the camera **with** its MB programmer, tilting stand | CNC Store, Bandung | Rp28.500 | 4–5 Dec |
 
-**Not bought:** HC-SR04 (Gebi's own); MPU6050 (replaced by a **borrowed BNO055** with pins already soldered; it has to stay with us until after 11 Dec, since the model is trained on its data); ESP32-CAM-MB programmer (the kit's camera came mounted on one); a new OLED (we solder ours).
+**Third order, Fri 4 Dec** (Shopee, ShopeePay, ordered about 10:55, delivered to the academy the same morning). Who paid, for the split: `[TBD]`.
 
-**Spent so far: Rp163.402** (Rp126.502 + Rp36.900), about **Rp836.000 left** of the Rp1.000.000 limit.
+| Part | Shop | Price |
+|---|---|---|
+| MPU6050 GY-521, variant *Soldered Pin* | 3ycell (Star+) | Rp45.000 |
+| Shipping | | Rp13.000 |
+| Buyer service fee − payment discount | | Rp1.900 − Rp500 |
+| | **Order total** | **Rp59.400** |
+
+ The borrowed BNO055 wasn't usable (soldered into its owner's board) and goes back as it came.
+
+**Not bought:** HC-SR04 (Gebi's own); ESP32-CAM-MB programmer (the kit's camera came mounted on one); a new OLED (we solder ours).
+
+**Spent so far: Rp222.802** (Rp126.502 + Rp36.900 + Rp59.400), about **Rp777.000 left** of the Rp1.000.000 limit.
 
 **Shopee lessons (30 Nov):** a search result shows the cheapest option's price, so always check the selected option on the product page (a Rp34.141 "cane" was only its tip light; the Rp6.500 "10 m" velcro was the 1 m option). Shopee blocks automated browsing after a few product pages with a verification page: agents stop there and never get around it.
 
-Wiring notes: the HC-SR04 echo pin is 5 V, so use a resistor divider into the ESP32 (Gebi's board turned out to be the multi-mode 3–5.5 V type in GPIO mode, so we power it from 3.3 V and skip the divider; §14). The BNO055 shares I2C (SDA 21, SCL 22) with the OLED; it sits at 0x28, the OLED at 0x3C. The ESP32-CAM takes 5 V and ground from the ESP32's 5 V pin, plus two UART wires. The jumper wires are female-female: push a pin snapped off the header strip into one end to get a male end for the breadboard.
+Wiring notes: the HC-SR04 echo pin is 5 V, so use a resistor divider into the ESP32 (Gebi's board turned out to be the multi-mode 3–5.5 V type in GPIO mode, so we power it from 3.3 V and skip the divider; §14). The MPU6050 shares I2C (SDA 21, SCL 22) with the OLED; it sits at 0x68, the OLED at 0x3C. Full as-built wiring: `tests/bench/WIRING.md`. The ESP32-CAM takes 5 V and ground from the ESP32's 5 V pin, plus two UART wires. The jumper wires are female-female: push a pin snapped off the header strip into one end to get a male end for the breadboard.
 
 ## 8. Dataset plan (Proposed)
 
-- **What's needed first:** the "recording rig" only. That's the demo cane, the HC-SR04 on its bracket and the IMU (borrowed BNO055), both at their **final** position and angle, plus the ESP32 with a logging sketch and a USB cable to a laptop. Box, alerts, MQTT and dashboard are **not** needed for recording.
-- **Rule:** once we record, the HC-SR04 and the BNO055 don't move until the demo (and the BNO055 stays with us until after 11 Dec). If one moves, we record again.
-- **How:** the ESP32 prints one CSV line about 8 times a second (time, distance, ax/ay/az, gx/gy/gz, pitch, roll; with the BNO055 in IMU-only fusion mode, pitch and roll come from the sensor's own fusion, Proposed). A laptop script adds the label and a session ID. The labeller holds `1` safe floor · `2` edge or step down · `3` obstacle ahead · no key = in between (dropped).
+- **What's needed first:** the "recording rig" only. That's the demo cane, the HC-SR04 on its bracket and the IMU (MPU6050), both at their **final** position and angle, plus the ESP32 with a logging sketch and a USB cable to a laptop. Box, alerts, MQTT and dashboard are **not** needed for recording.
+- **Rule:** once we record, the HC-SR04 and the MPU6050 don't move until the demo. If one moves, we record again.
+- **How:** the ESP32 prints one CSV line about 8 times a second (time, distance, ax/ay/az, gx/gy/gz, pitch, roll; the MPU6050 has no fusion of its own, so pitch and roll are worked out on the ESP32 from accelerometer + gyro, for example a complementary filter, Proposed). A laptop script adds the label and a session ID. The labeller holds `1` safe floor · `2` edge or step down · `3` obstacle ahead · no key = in between (dropped).
 - **People per session:** holder (sweeps like a cane user), labeller (laptop), spotter (safety at stairs). Rotate the holder.
 - **Class rules:** edge = the tip is within one step of a drop; obstacle = something within about 1 m in the path. The rule matters less than everyone using the same one.
 - **Amount, per person per place:** 2 min of safe floor, 10 edge approaches, 10 obstacle approaches (about 12 min). 3 people × 2 places is about 70 min of recording, far above the 150-row minimum.
@@ -173,7 +185,7 @@ The committee set the deadline to Fri 11 Dec, so there is no buffer day. The PRD
 | Mon 30 Nov – Wed 2 Dec | Stanley and William covered Gebi's and Kezia's parts: compile and bench test of William's firmware, ESP32-CAM test, real ESP32 → HiveMQ → dashboard test (results in §14) | Stanley, William |
 | Wed 2 Dec | **Both models chosen**; new split of work (§10); OLED to be soldered | All four |
 | Thu 3 Dec | Second parts order (bracket, camera case; done). Parts arrived. **Wire everything except the BNO055** in the box layout (ESP32 + mini hub): OLED (soldered), HC-SR04, buzzer, vibration module, SOS button; bench test. Firmware for the BNO055 | Stanley (wiring); William (firmware) |
-| Fri 4 Dec | **BNO055 arrives** (Kezia): wire and test it with William's firmware. Solder anything left (the OLED is already done) and finish the build on the cane. Short pilot recording if the build is ready | Stanley; Gebi; William |
+| Fri 4 Dec | IMU: the BNO055 turned out unusable, **MPU6050 bought and tested** with all parts together (done, morning). Wiring handed to Gebi (`tests/bench/WIRING.md`): solder and finish the build on the cane. MPU6050 firmware (William). Short pilot recording if the build is ready | Stanley; Gebi; William |
 | **Sat 5 Dec** | **Data collection and video at 5 stations**: ground-classifier data and guiding-block photos | All four (Gebi and Kezia film) |
 | Sun 6 – Tue 8 Dec | Train and evaluate both models; model on the ESP32 and camera class over UART; alerts; MQTT to the dashboard; LLM companion. **Tue 8 Dec: cut-off** (§3) | Stanley (training); William (firmware, LLM companion) |
 | Wed 9 – Thu 10 Dec | Test runs on video, with Serial logs and dashboard screenshots; results go into the report. **Thu 10 Dec: Mentoring 4**, a last check before submitting | Stanley; Gebi, Kezia |
@@ -185,7 +197,7 @@ The committee set the deadline to Fri 11 Dec, so there is no buffer day. The PRD
 | Person | Stage 3 role (from 2 Dec) | Owns |
 |---|---|---|
 | Stanley | Wiring, model training, connectivity and testing | Receives the parts and wires the cane (Thu 3 Dec); **trains both models** (scikit-learn ground classifier, Edge Impulse camera model): pipeline, metrics, confusion matrices; MQTT, Streamlit dashboard and simulation mode; test runs and evidence; repo |
-| William | Firmware and LLM companion | Sensor reading (now the BNO055), logging sketch, model on the ESP32, alert patterns, UART from the camera; the LLM companion on the dashboard (F6) |
+| William | Firmware and LLM companion | Sensor reading (MPU6050 again from 4 Dec), logging sketch, model on the ESP32, alert patterns, UART from the camera; the LLM companion on the dashboard (F6) |
 | Gebi | Soldering and finishing the build; video and writing | Solders on Fri 4 Dec (iron borrowed from a friend) and finishes the build; with Kezia: video, copywriting and editing. Still owns the pin map (C1) |
 | Kezia | Video and writing | With Gebi: video, copywriting (report) and editing; the session log for Saturday's recording |
 
@@ -219,15 +231,14 @@ Stanley's proposals (PR #15, 30 Nov) and William's answer: he agrees with all th
 
 - [x] Which model is the core: **both** (Wed 2 Dec)
 - [x] Roles: new split on Wed 2 Dec (§10)
-- [x] IMU: borrowed BNO055 instead of the MPU6050 (3 Dec)
+- [x] IMU: **MPU6050** (bought 4 Dec; the borrowed BNO055 was soldered into its owner's board)
 - [x] Submission deadline: Fri 11 Dec (the committee, 30 Nov)
 - [x] Scope agreed by all four on 30 Nov, including F5 replacing RFID
-- [x] Parts: buy-now order 30 Nov (Rp126.502, split four ways, all paid); second order 3 Dec (Rp36.900)
+- [x] Parts: buy-now order 30 Nov (Rp126.502, split four ways, all paid); second order 3 Dec (Rp36.900); MPU6050 4 Dec (Rp59.400)
 - [x] Who drafts the C3 change: Stanley
 - [ ] **Which model we keep if only one works by Tue 8 Dec** (§3)
-- [ ] **BNO055:** can we keep it until after 11 Dec (video included)? The model will be trained on its data
-- [ ] **Firmware for the BNO055** (William): I2C 0x28, IMU-only fusion mode proposed, before Sat 5 Dec
-- [ ] New pin map (C1, Gebi): William's proposal (OLED and IMU on I2C 21/22, buzzer 14, motor 17, SOS 13, HC-SR04 26/27, camera UART)
+- [ ] **Firmware back on the MPU6050** (William): I2C 0x68, pitch/roll from accel + gyro on the ESP32, before Sat 5 Dec
+- [ ] New pin map (C1, Gebi): William's proposal, **as built and tested 3–4 Dec** (`tests/bench/WIRING.md`): OLED and MPU6050 on I2C 21/22, buzzer 14 (1 kΩ), vibration TX2/GPIO 17, SOS 13, HC-SR04 26/27 on 3.3 V; camera UART pins still open
 - [ ] **Sat 5 Dec at 5 stations:** which stations; permission to record and film; how the ground data is logged (laptop over USB, or MQTT over a hotspot); how the camera saves photos (Android hotspot or microSD)
 - [ ] Acceptance criteria (pending): William proposes macro F1 ≥ 0.85 and EDGE recall ≥ 0.90 on sessions the model never saw (`schemas/SCHEMAS.md` §4). The PRD's 300 ms alert target conflicts with 3 matching predictions at 8 Hz (250–375 ms before inference and actuation): choose the sample rate and stabilisation together, then measure the real latency
 - [ ] The success targets in the PRD (to match the acceptance criteria)
@@ -253,9 +264,18 @@ The Claude links open only for people Stanley has shared them with.
 
 Where the work stands right now, so the next person or agent can pick it up without the chat. **Update this section after every step**; move finished items into the sections above.
 
-**Last updated:** Thu 3 Dec 2026, 22:00 WIB, by Claude for Stanley. All bench parts except the BNO055 are wired and tested (see *Wiring progress*). Start with *Current state* just below; the dated logs further down are the history behind it.
+**Last updated:** Fri 4 Dec 2026, 12:00 WIB, by Claude for Stanley. **All bench parts, MPU6050 included, are wired and work together** (see *Fri 4 Dec* below); the wiring is handed to Gebi in `tests/bench/WIRING.md`. Start with *Current state* just below; the dated logs further down are the history behind it.
 
-### Current state (Thu 3 Dec, 15:50) — read this first
+### Current state (Fri 4 Dec, 12:00) — read this first
+
+- **IMU = MPU6050 (GY-521, pins pre-soldered)**, bought and delivered Fri 4 Dec morning (Shopee, 3ycell, Rp59.400 incl. shipping; total spent now **Rp222.802**). **Budgeting sheet and PRD still say BNO055 and Rp163.402: update them.** The borrowed BNO055 was soldered into its owner's XIAO ESP32-C3 board, so it goes back unchanged. The MPU6050 is wired (VCC → 3V3 rail, GND → −, SDA/SCL into the OLED's SDA/SCL columns → D21/D22) and tested.
+- **All parts together:** `tests/bench/all_parts_test/` runs the OLED, HC-SR04, vibration, buzzer, button and MPU6050 at once; Stanley reports every check passing (11:47). Results: `tests/results/2026-12-04_all-parts-mpu6050/`.
+- **For Gebi now:** `tests/bench/WIRING.md`: every connection, checks before power-on, a 2-minute test, mounting notes (MPU6050 flat and rigid, same angle for recording and demo). C1 approval is still Gebi's.
+- **For William now:** the IMU reader goes back to the MPU6050 (0x68, register 0x3B); #22 (BNO055) no longer applies. Pitch/roll from accel + gyro on the ESP32. Pins unchanged. D3 still blocks recording.
+- **ESP32-CAM (11:20):** CameraWebServer re-flashed (board *AI Thinker ESP32-CAM*), connected over a phone hotspot; stream was laggy, no brownouts in the Serial log. Suggested: QVGA, quality about 12, camera close to the hotspot, or a 2.4 GHz network without a login page; use *Get Still* for training photos. Result of the fix not reported yet.
+- **Branch:** `stanley/test/bench-wiring` (commit `65f8918` with the 3 Dec bench work; the 4 Dec files are uncommitted, Stanley commits).
+
+### Earlier state (Thu 3 Dec, 15:50)
 
 - **Decided:** both models (F1 ground classifier, F5 guiding-block camera); new roles (§10); IMU = **borrowed BNO055** (no MPU6050); OLED kept and **already soldered** (Gebi, 3 Dec); HC-SR04 = Gebi's own; recording + video at **5 stations on Sat 5 Dec**; deadline **Fri 11 Dec**.
 - **Parts:** everything from the 30 Nov order has arrived (cane 2 Dec; Arduin0 parts and velcro 3 Dec 11:14–11:16). 3 Dec order paid (Rp36.900): HC-SR04 bracket due today, ESP32-CAM case 4–5 Dec. Spent Rp163.402. Budgeting sheet and PRD are up to date (3 Dec morning).
@@ -288,7 +308,7 @@ Where the work stands right now, so the next person or agent can pick it up with
   | Vibration module | IN, VCC, GND | TX2 = GPIO 17, 5V rail, − |
   | Passive buzzer | +, − | D14 through 1 kΩ, − |
   | SOS button | diagonal legs | D13, − |
-  | BNO055 (Fri 4 Dec) | VIN, GND, SDA, SCL | 3V3 rail, −, D21, D22 (shared I2C bus) |
+  | ~~BNO055~~ **MPU6050 GY-521 (4 Dec, 0x68)** | VCC, GND, SDA, SCL | 3V3 rail, −, D21, D22 (into the OLED's SDA/SCL columns; shared I2C bus) |
 
   Test sketches (bench only, not team firmware): `tests/bench/oled_i2c_test/`, `tests/bench/hcsr04_test/`, `tests/bench/outputs_test/`. Wiring photos IMG_1015–IMG_1059 are on Stanley's phone (for the report).
 - **Wiring progress (15:50):** no wires placed yet in the box layout. Waiting for Stanley: header pieces into Board A, the ESP32 out of the big breadboard, the **OLED's front labels**, the **buzzer type**, a **vibration module close-up**, and later a BNO055 photo (both sides).
@@ -454,6 +474,14 @@ Don't: wire or mount anything on the cane, record data, solder.
 - **Box layout (decided 11:19):** the MB-102 breadboard (about 16.5 cm) doesn't fit the X4 box (12.5 cm); it stays for desk tests. In the box: the ESP32 loose, with female-female jumpers straight onto its pins; **mini Board A = hub** (5-pin header pieces: Row 2 L 3V3, Row 5 L + 5 R GND joined, Row 8 L SDA/D21, Row 11 L SCL/D22, Row 14 L 5V/VIN; rows counted 1–17 from the marker dot, "L"/"R" = the 5 holes left/right of the gap); **Board B** for the SOS button, buzzer and resistors.
 
 - **12:42, Gebi's HC-SR04 is with Stanley.** Back of the board: mode pads M1/M2 with a table (GPIO / IIC / UART / 1-WIRE); the R2 (M1) and R3 (M2) resistor spots are **empty**, so it's in **GPIO mode** = normal Trig/Echo, as the firmware expects. This "multi-mode" HC-SR04 type usually runs on 3–5.5 V (not checked against a datasheet), so the plan is to **power it from 3.3 V** (hub Row 2 L): its Echo then can't exceed 3.3 V and **no voltage divider is needed**. If readings are missing or short-ranged at 3.3 V, switch to 5 V (VIN) plus a divider on Echo. Wiring: Vcc → 3V3 hub, Gnd → GND hub, Trig → GPIO 26, Echo → GPIO 27 (William's config), 40 cm female-female jumpers straight onto the ESP32 pins.
+
+### Fri 4 Dec
+
+- **10:26–10:44, BNO055:** Kezia brought the borrowed IMU. It's a BNO055 module (BOOT, PS1, PS2, BL-IND, RST / VCC, GND, SCL, SDA, INT; 3.3 V regulator and level shifters on board), but **soldered onto a perfboard with its owner's Seeed XIAO ESP32-C3**, battery switch and antenna. Options looked at: solder tap wires and keep the XIAO in download mode, or reprogram the XIAO to send pitch/roll over ESP-NOW; both need changes to someone else's board. Chosen: **buy an MPU6050 with pins soldered, same-day delivery**.
+- **10:55:** `tests/bench/all_parts_test/` written (all parts in one sketch, finds an MPU6050 at 0x68/0x69 or a BNO055 at 0x28/0x29 by itself). Syntax-checked only by Claude; compiled and run by Stanley.
+- **11:09–11:24, ESP32-CAM:** see *Current state*.
+- **11:36–11:47, MPU6050:** GY-521 arrived (header pins soldered). Wired with 4 jumpers: VCC → 3V3 rail, GND → −, SCL → OLED's SCL column (yellow → D22), SDA → OLED's SDA column (white → D21); XDA, XCL, AD0, INT empty. `all_parts_test`: `imu=MPU6050`, pitch/roll follow the module; Stanley reports distance, near-alert pulses, button, buzzer and vibration all working together. Excerpt and details: `tests/results/2026-12-04_all-parts-mpu6050/`.
+- **Handover doc for Gebi:** `tests/bench/WIRING.md`.
 
 ### Next steps after today
 

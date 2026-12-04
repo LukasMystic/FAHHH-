@@ -31,6 +31,15 @@ Contract: No contract file changed in this fix.
 
 ## [Role 4] Stanley — Connectivity, Dashboard & Testing
 
+### 4 Dec 2026 (Stage 3)
+
+```
+Pain:     The borrowed BNO055 came soldered into its owner's board, so it couldn't be used; bought an MPU6050 instead. William's #22 (BNO055) no longer applies. D3 still open, so no data recording yet. ESP32-CAM stream is laggy over a phone hotspot.
+Progress: MPU6050 (GY-521, pins soldered) wired and working at 0x68. All parts run together in tests/bench/all_parts_test/ (OLED, HC-SR04, vibration, buzzer, button, MPU6050). Wiring handover for Gebi: tests/bench/WIRING.md. Results: tests/results/2026-12-04_all-parts-mpu6050/.
+Plan:     Gebi solders and mounts from WIRING.md. William switches the IMU reader back to the MPU6050. Settle D3, then recording on Sat 5 Dec.
+Contract: C1 as built follows William's proposal (PR #17), Gebi's approval pending. C3 v5 still needs Gebi and Kezia.
+```
+
 ### 3 Dec 2026 (Stage 3)
 
 ```

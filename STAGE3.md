@@ -257,6 +257,7 @@ Stanley's proposals (PR #15, 30 Nov) and William's answer: he agrees with all th
 | Earlier drafts (29 Nov, replaced by the two above) | Claude doc *SENTRA Stage 3 PRD*: https://claude.ai/artifact/2DY4u1NQzcbTvCvwXXz33N · Claude sheet *SENTRA Stage 3 Parts List* (Tokopedia plan): https://claude.ai/artifact/Q9xSabvydpqM5aPUNQeuji |
 | Diagrams | Miro board *SIC 8: FAHHH?*, frames *Feature List*, *IoT we need to buy*, *PRD*, *ERD*, *DFD* |
 | Guideline | `../Study Case Guideline Stage 3 - SIC 8 + LLM.pdf` |
+| GitHub usernames | Gebi: `gabriellaawidd` · William: `poupuu` · Stanley, Kezia: `[TBD]`. **Mention only these in PRs and comments, never a guessed `@name`** (a guessed `@gebi` pinged a stranger on PR #23, 4 Dec) |
 
 The Claude links open only for people Stanley has shared them with.
 

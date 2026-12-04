@@ -160,7 +160,7 @@ Not bought: the power bank (Stanley's own, USB-A), cable ties and double-sided f
 
 **Shopee lessons (30 Nov):** a search result shows the cheapest option's price, so always check the selected option on the product page (a Rp34.141 "cane" was only its tip light; the Rp6.500 "10 m" velcro was the 1 m option). Shopee blocks automated browsing after a few product pages with a verification page: agents stop there and never get around it.
 
-Wiring notes: the HC-SR04 echo pin is 5 V, so use a resistor divider into the ESP32 (Gebi's board turned out to be the multi-mode 3–5.5 V type in GPIO mode, so we power it from 3.3 V and skip the divider; §14). The MPU6050 shares I2C (SDA 21, SCL 22) with the OLED; it sits at 0x68, the OLED at 0x3C. Full as-built wiring: `tests/bench/WIRING.md`. The ESP32-CAM takes 5 V and ground from the ESP32's 5 V pin, plus two UART wires. The jumper wires are female-female: push a pin snapped off the header strip into one end to get a male end for the breadboard.
+Wiring notes: the HC-SR04 echo pin is 5 V, so use a resistor divider into the ESP32 (Gebi's board turned out to be the multi-mode 3–5.5 V type in GPIO mode, so we power it from 3.3 V and skip the divider; §14). **Direct Echo → GPIO 27 is provisional, pending Gebi's C1 check:** the Echo-high voltage of this module hasn't been measured (William's review of PR #23, 4 Dec). The MPU6050 shares I2C (SDA 21, SCL 22) with the OLED; it sits at 0x68, the OLED at 0x3C. Full as-built wiring: `tests/bench/WIRING.md`. The ESP32-CAM takes 5 V and ground from the ESP32's 5 V pin, plus two UART wires. The jumper wires are female-female: push a pin snapped off the header strip into one end to get a male end for the breadboard.
 
 ## 8. Dataset plan (Proposed)
 
@@ -271,8 +271,8 @@ Where the work stands right now, so the next person or agent can pick it up with
 
 - **IMU = MPU6050 (GY-521, pins pre-soldered)**, bought and delivered Fri 4 Dec morning (Shopee, 3ycell, Rp59.400 incl. shipping; total spent now **Rp222.802**). **Budgeting sheet and PRD still say BNO055 and Rp163.402: update them.** The borrowed BNO055 was soldered into its owner's XIAO ESP32-C3 board, so it goes back unchanged. The MPU6050 is wired (VCC → 3V3 rail, GND → −, SDA/SCL into the OLED's SDA/SCL columns → D21/D22) and tested.
 - **All parts together:** `tests/bench/all_parts_test/` runs the OLED, HC-SR04, vibration, buzzer, button and MPU6050 at once; Stanley reports every check passing (11:47). Results: `tests/results/2026-12-04_all-parts-mpu6050/`.
-- **For Gebi now:** `tests/bench/WIRING.md`: every connection, checks before power-on, a 2-minute test, mounting notes (MPU6050 flat and rigid, same angle for recording and demo). C1 approval is still Gebi's.
-- **For William now:** the IMU reader goes back to the MPU6050 (0x68, register 0x3B); #22 (BNO055) no longer applies. Pitch/roll from accel + gyro on the ESP32. Pins unchanged. D3 still blocks recording.
+- **For Gebi now:** check the HC-SR04's **Echo-high voltage** (direct to GPIO 27 is provisional until then). `tests/bench/WIRING.md`: every connection, checks before power-on, a 2-minute test, mounting notes (MPU6050 flat and rigid, same angle for recording and demo). C1 approval is still Gebi's.
+- **For William now:** he's moving #18/#19 to the MPU6050 (0x68, register 0x3B) and aligning features with D3 (review of #23, 16:49); #22 (BNO055) no longer applies. Pitch/roll from accel + gyro on the ESP32. Pins unchanged. D3 still blocks recording.
 - **ESP32-CAM (11:20):** CameraWebServer re-flashed (board *AI Thinker ESP32-CAM*), connected over a phone hotspot; stream was laggy, no brownouts in the Serial log. Suggested: QVGA, quality about 12, camera close to the hotspot, or a 2.4 GHz network without a login page; use *Get Still* for training photos. Result of the fix not reported yet.
 - **Branch:** `stanley/test/bench-wiring` (commit `65f8918` with the 3 Dec bench work; the 4 Dec files are uncommitted, Stanley commits).
 
@@ -305,7 +305,7 @@ Where the work stands right now, so the next person or agent can pick it up with
   |---|---|---|
   | Power | 3V3 rail (a–e side) + brown / − black; 5V rail (f–j side) + red from VIN / − orange | ESP32 3V3, VIN, both GND |
   | OLED SSD1306 (0x3C) | VCC, GND, SDA, SCL | 3V3 rail, −, D21, D22 |
-  | HC-SR04 | Vcc, Gnd, Trig, Echo | 3V3 rail (no divider), −, D26, D27 |
+  | HC-SR04 | Vcc, Gnd, Trig, Echo | 3V3 rail (no divider, **provisional**: Echo voltage not measured), −, D26, D27 |
   | Vibration module | IN, VCC, GND | TX2 = GPIO 17, 5V rail, − |
   | Passive buzzer | +, − | D14 through 1 kΩ, − |
   | SOS button | diagonal legs | D13, − |
@@ -483,6 +483,7 @@ Don't: wire or mount anything on the cane, record data, solder.
 - **11:09–11:24, ESP32-CAM:** see *Current state*.
 - **11:36–11:47, MPU6050:** GY-521 arrived (header pins soldered). Wired with 4 jumpers: VCC → 3V3 rail, GND → −, SCL → OLED's SCL column (yellow → D22), SDA → OLED's SDA column (white → D21); XDA, XCL, AD0, INT empty. `all_parts_test`: `imu=MPU6050`, pitch/roll follow the module; Stanley reports distance, near-alert pulses, button, buzzer and vibration all working together. Excerpt and details: `tests/results/2026-12-04_all-parts-mpu6050/`.
 - **Handover doc for Gebi:** `tests/bench/WIRING.md`.
+- **16:49, William's review of PR #23:** before merging, either record the measured Echo-high voltage of this HC-SR04, or mark Echo → GPIO 27 (no divider) as **provisional pending Gebi's C1 check**. The hardware is with Gebi, so it's marked provisional (WIRING.md, both results READMEs, §7). Also: PR title and summary to include the MPU6050 run. **C2:** William agrees on about **3.5 kHz** for this buzzer with a distinct pulse pattern per alert. William continues the MPU6050 work in #18/#19 and aligns training and inference features with D3 before recording.
 
 ### Next steps after today
 

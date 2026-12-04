@@ -52,9 +52,10 @@ Roll runs from −180 to +180; values near ±150–180 mean the module was close
 
 ## For the team
 
+- **Buzzer (C2):** William agreed on PR #23 (4 Dec): about **3.5 kHz** as the starting tone, with a distinct pulse pattern per alert.
 - **William:** the IMU is now an **MPU6050 at 0x68**, not the BNO055. PR #22's BNO055 code doesn't apply; the earlier MPU6050 reader (register 0x3B, as in `stage3-sensor-logging`) comes back, plus pitch/roll worked out on the ESP32. Pins don't change.
 - **Gebi:** the full wiring, checks and mounting notes are in `tests/bench/WIRING.md`. The MPU6050 must be fixed flat and firmly in the box, the same way for recording and for the demo.
 
 ## Not covered yet
 
-Team firmware on this wiring; the MPU6050 mounted on the cane; battery power; the ESP32-CAM link over UART.
+The HC-SR04's Echo-high voltage (Echo goes straight to GPIO 27 with no divider: **provisional, pending Gebi's C1 check**, see `tests/bench/WIRING.md`); team firmware on this wiring; the MPU6050 mounted on the cane; battery power; the ESP32-CAM link over UART.

@@ -18,7 +18,7 @@ The ESP32 is **not** on the breadboard: a 30-pin board covers all but one row of
 |---|---|---|
 | Rails | a–e side rail: **+ = 3V3** (brown), **− = GND** (black) · f–j side rail: **+ = 5V** (red, from VIN), **− = GND** (orange) | 3V3, VIN, both GND pins (joined inside the ESP32) |
 | OLED SSD1306 0.96" (I2C 0x3C) | VCC, GND, SDA (white), SCL (yellow) | 3V3 rail, −, **D21**, **D22** |
-| HC-SR04 (Gebi's, multi-mode board in GPIO mode) | Vcc (orange), Gnd (grey), Trig (white), Echo (purple) | **3V3** rail (so Echo stays at 3.3 V: **no voltage divider**), −, **D26**, **D27** |
+| HC-SR04 (Gebi's, multi-mode board in GPIO mode) | Vcc (orange), Gnd (grey), Trig (white), Echo (purple) | **3V3** rail (so Echo stays at 3.3 V: **no voltage divider**), −, **D26**, **D27**. Direct Echo → GPIO 27 is **provisional, pending Gebi's C1 check**: the Echo-high voltage was not measured |
 | Vibration module (IN / VCC / GND, on-board MOSFET) | IN (brown), VCC (white), GND (yellow) | **TX2 = GPIO 17**, **5V** rail, − |
 | Passive buzzer (12 mm, green board underneath) | + leg → **1 kΩ** → D14 (red); other leg → − | **D14** |
 | SOS button (12 mm push button across the centre gap, legs e15, e17, h15, h17) | column 15 → D13; diagonally opposite column 17 → − | **D13** (internal pull-up, pressed = LOW) |

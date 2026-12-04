@@ -32,7 +32,7 @@ This is how the cane electronics are wired **right now**, tested on the real ESP
 | | SDA | OLED's SDA column → **D21** | shares the I2C wires with the OLED |
 | | SCL | OLED's SCL column → **D22** | |
 | | XDA, XCL, AD0, INT | **nothing** | AD0 empty = address 0x68 |
-| **HC-SR04** (Gebi's, multi-mode board in GPIO mode) | Vcc | **3.3 V** rail + | on 3.3 V its Echo is 3.3 V too, so **no voltage divider**. Don't move it to 5 V without adding a divider on Echo |
+| **HC-SR04** (Gebi's, multi-mode board in GPIO mode) | Vcc | **3.3 V** rail + | Echo goes to GPIO 27 with **no voltage divider**: see the note under this table. Don't move Vcc to 5 V without adding a divider on Echo |
 | | Gnd | − | |
 | | Trig | **D26** | |
 | | Echo | **D27** | |
@@ -46,6 +46,10 @@ This is how the cane electronics are wired **right now**, tested on the real ESP
 | **ESP32-CAM** (camera model) | 5V, GND, 2 × UART | ESP32 5 V, GND, UART pins `[TBD: C1]` | not wired yet; tested on its own (2 and 4 Dec) |
 
 Two I2C devices on one pair of wires is normal: the ESP32 talks to each by its address.
+
+> ⚠️ **HC-SR04 Echo → GPIO 27 direct: provisional, pending Gebi's C1 check.** The ESP32's pins take at most 3.3 V. This module runs on 3.3 V and is expected to put out 3.3 V on Echo, but the Echo-high voltage has **not been measured**. To settle it: measure Echo while it's high (an oscilloscope, or a multimeter with peak hold) with the module on 3.3 V. If it's above 3.3 V, add a divider on Echo before using it again.
+
+> **Buzzer (C2, agreed with William on PR #23):** about **3.5 kHz** as the starting tone, with a distinct pulse pattern per alert.
 
 ## Check before power-on
 

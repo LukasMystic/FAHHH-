@@ -1,0 +1,9 @@
+per photo, 0.6 threshold (Edge Impulse)    acc=0.570  L=0.65 P=0.30 T=0.79 W=0.60  no-answer=25%
+per photo, no threshold                    acc=0.667  L=0.78 P=0.41 T=0.79 W=0.72  no-answer=0%
+average last 3 photos, 0.6 threshold       acc=0.506  L=0.57 P=0.17 T=0.81 W=0.58  no-answer=41%
+average last 3 photos, no threshold        acc=0.735  L=0.81 P=0.44 T=0.86 W=0.87  no-answer=0%
+Paired (McNemar) average-3 vs per-photo, both without threshold: all photos 33 vs 16 fixed, p = 0.02; warning 12 vs 3, p = 0.035;
+plain p = 0.82; line p = 0.55.
+Warning-priority (per photo, call warning if P(W) >= t): t=0.6 recall 0.60, false warnings 9/189 (5%); t=0.5 0.67, 13 (7%);
+t=0.4 0.80, 20 (11%); t=0.3 0.85, 28 (15%). Chosen on the test set, so only a guide until checked on new data.
+Caveat: all test folders hold one class (s010 has one plain photo), so the delay of smoothing at a class change is not measured.

@@ -1,0 +1,17 @@
+variant                     model      windows S/E/O  macroF1    95% range EDGE rec  recall S/E/O
+V0 baseline                 RF         277/143/62        0.45   0.32-0.57      0.38  0.72/0.38/0.24
+V0 baseline                 LogReg     277/143/62        0.46   0.34-0.56      0.52  0.57/0.52/0.34
+V1 + label clean-up         RF         277/143/17        0.71   0.40-0.83      0.46  0.82/0.46/1.00
+V1 + label clean-up         LogReg     277/143/17        0.73   0.45-0.85      0.66  0.77/0.66/0.94
+V2 + holding-style removal  RF         277/143/17        0.70   0.41-0.82      0.50  0.80/0.50/0.88
+V2 + holding-style removal  LogReg     277/143/17        0.62   0.35-0.77      0.59  0.65/0.59/0.88
+V3 + 2 s motion features    RF         249/131/15        0.57   0.33-0.76      0.42  0.75/0.42/0.67
+V3 + 2 s motion features    LogReg     249/131/15        0.64   0.41-0.79      0.66  0.70/0.66/1.00
+V4 + smoothing (3 windows)  RF         249/131/15        0.58   0.32-0.79      0.41  0.76/0.41/0.73
+V4 + smoothing (3 windows)  LogReg     249/131/15        0.64   0.43-0.83      0.66  0.72/0.66/0.93
+
+Checks on V1 + LogReg (chosen):
+- OBSTACLE after clean-up: 17 windows from only 2 sessions (20261205_104820: 11, 20261205_105119: 6).
+- Confusion (rows true S/E/O, cols predicted): [[214 61 2] [41 94 8] [0 1 16]]; precision S/E/O 0.84 / 0.60 / 0.62.
+- SAFE vs EDGE with IMU only (no distance): recall 0.70 / 0.60 -> IMU carries a weak edge signal.
+- Caveat: best of 10 configurations chosen on the same 19 sessions, so the score is slightly optimistic.

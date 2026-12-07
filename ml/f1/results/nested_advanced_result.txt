@@ -1,0 +1,14 @@
+Plain leave-one-session-out per configuration:
+  1s basic   LogReg      macroF1=0.73 EDGE=0.66
+  1s basic   RF          macroF1=0.71 EDGE=0.46
+  1s basic   ExtraTrees  macroF1=0.77 EDGE=0.57
+  1s basic   HistGB      macroF1=0.63 EDGE=0.46
+  1s basic   MLP         macroF1=0.75 EDGE=0.57
+  2s motion  LogReg      macroF1=0.72 EDGE=0.66
+  2s motion  RF          macroF1=0.73 EDGE=0.53
+  2s motion  ExtraTrees  macroF1=0.79 EDGE=0.59
+  2s motion  HistGB      macroF1=0.72 EDGE=0.53
+  2s motion  MLP         macroF1=0.79 EDGE=0.62
+
+NESTED (honest) macroF1=0.64  recall S/E/O 0.75/0.57/0.82
+Configurations picked across the outer folds: {'1s basic/ExtraTrees': 5, '2s motion/MLP': 5, '2s motion/ExtraTrees': 3, '1s basic/MLP': 3, '2s motion/RF': 1, '2s motion/LogReg': 1}

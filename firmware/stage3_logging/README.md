@@ -1,10 +1,12 @@
 # SENTRA Stage 3 — Sensor acquisition and data logging
 **William / Role 3 · Draft, 8 December 2026.**
 
-This recording-only sketch implements the proposed schema in
-[PR #17](https://github.com/LukasMystic/FAHHH-/pull/17) for the camera-free F1
-ground classifier. D3 approval and final C1 clearance still apply before
-collecting training data.
+This recording-only sketch captures HC-SR04 and MPU6050 data for F1 ground
+classification using the proposed schema in
+[PR #17](https://github.com/LukasMystic/FAHHH-/pull/17).
+[PR #25](https://github.com/LukasMystic/FAHHH-/pull/25) tracks the separate
+F5 ESP32-CAM model for guiding blocks. D3 approval and final C1 clearance
+still apply before collecting F1 training data.
 
 ## 1. Firmware
 Open `stage3_logging.ino` in Arduino IDE, choose the actual ESP32 board and compile.

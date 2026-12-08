@@ -67,6 +67,7 @@ PRESETS = {
             "PLAIN_FLOOR": ("Plain floor", NORMAL, "No guiding blocks under the cane."),
             "LINE_BLOCK": ("Line block", INFO, "On a guiding line: the path continues."),
             "WARNING_BLOCK": ("Warning block", WARNING, "Warning blocks: a platform edge, stairs or a gate is close."),
+            "TRAIN_CROSSING": ("Train crossing", WARNING, "A crossing over the tracks to another platform is here."),
         },
     },
 }

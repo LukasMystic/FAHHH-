@@ -20,8 +20,8 @@ Tue 8 Dec cut-off rule is a team decision `[pending]`. Model handoff: `ml/README
 16 of 19 labelled sessions hold a single class.
 
 ## Evaluation (v2)
-Windows of 8 rows; a window is skipped if any row has `imu_ok = 0` or rows are > 250 ms apart (same rule as the
-firmware). OBSTACLE counts only with an echo ≤ 100 cm (the labelling rule). Leave-one-session-out.
+Windows of 8 rows; a window is used only if every row has `imu_ok = 1` and timestamps strictly increase in steps of
+at most 250 ms (same gate as the firmware; otherwise the prediction is UNKNOWN). OBSTACLE counts only with an echo ≤ 100 cm (the labelling rule). Leave-one-session-out.
 
 | Evaluation | Macro F1 (95% range) | Recall S / E / O | Precision S / E / O |
 |---|---|---|---|

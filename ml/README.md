@@ -13,7 +13,7 @@ guideline itself sets no minimum). **On-device check pending** `[TBD]`.
 | Model | Logistic regression (scikit-learn, balanced classes), exported to plain C: `f1_model.h` (~400 bytes of weights) |
 | Window | Last 8 rows (~1 s at 8 Hz) |
 | Cadence | **Predict on every new row (stride 1, ~125 ms)** once 8 rows are buffered |
-| Skip rule | No prediction (keep the previous output) if any of the 8 rows has `imu_ok = 0` or two rows are > 250 ms apart. Same rule in training and firmware |
+| Window gate | A window is used only if all 8 rows have `imu_ok = 1` and timestamps strictly increase in steps of at most 250 ms (duplicates, backwards steps and a `millis()` wrap are rejected). Otherwise the prediction is **UNKNOWN** and the window warms up again; the last class is never shown as a current prediction (hazard-cue hold is handled separately in #19). Same rule in training, `f1_model.h` and #19 |
 | Features (19) | echo fraction; min and median distance of echo rows (400 if none); mean and sample std of pitch, roll, ax, ay, az, gx, gy, gz |
 | Output order | `EDGE`, `OBSTACLE`, `SAFE_FLOOR` |
 | Data | 23 Bluetooth sessions, 5 Dec 2026, 2,559 rows (`data/raw/` → `data/f1_rows.csv`). `echo_ok` = distance present and 0–400 cm; `imu_ok` = all eight IMU values present (10 rows fail); OBSTACLE rows count only with an echo ≤ 100 cm |
@@ -36,8 +36,9 @@ guideline itself sets no minimum). **On-device check pending** `[TBD]`.
 python3 f1_pipeline.py export data/f1_rows.csv f1_model.h data/f1_parity.csv
 gcc -O2 test_f1_model.c -lm -o test_f1 && ./test_f1 data/f1_parity.csv
 ```
-8 Dec result: 2,398 windows, skip rule identical on all, 2,385 usable, same class on 2,385/2,385,
-largest probability difference 8.5e-7.
+8 Dec result: 2,408 windows (2,398 from the data plus 10 gate boundary cases: step of exactly 250 ms, 251 ms,
+duplicate, backwards, uint32 wrap, each with and without an IMU fault), gate identical on all, 2,386 usable, same class
+on 2,386/2,386, largest probability difference 8.5e-7. The test fails on an empty fixture.
 
 **Limits:** HC-SR04 pointed forward (edge rows rarely have an echo); short single-class sessions; obstacle on 2 sessions.
 Fix: new recording with the sensor tilted down, longer mixed sessions.

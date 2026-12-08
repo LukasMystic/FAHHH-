@@ -1,8 +1,8 @@
 """F1 v2 pipeline: one feature path for training, evaluation, export and the C parity check.
 
 Window rule (same in firmware): the last 8 rows (~1 s at 8 Hz), predicted every row (stride 1).
-A window is used only if all 8 rows have imu_ok = 1 and no step between rows is longer than 250 ms;
-otherwise the firmware makes no prediction for that row. No-echo rows (echo_ok = 0) are kept.
+A window is used only if all 8 rows have imu_ok = 1 and timestamps strictly increase in steps of at most 250 ms;
+otherwise the prediction for that row is UNKNOWN and the window warms up again (as in #19). No-echo rows (echo_ok = 0) are kept.
 Labels: OBSTACLE counts only with an echo <= 100 cm (the labelling rule "within 1 m"); a window is
 labelled if >= 6 of 8 rows carry the same label and no other label.
 
@@ -38,7 +38,10 @@ def features(dist, echo_ok, imu):
 
 
 def window_ok(t, imu_ok):
-    return imu_ok.all() and (np.diff(t) <= MAX_GAP_MS).all()
+    """Same rule as f1_window_ok() in C and the #19 firmware: every row imu_ok, timestamps strictly increasing
+    with steps of at most 250 ms. Duplicates, backwards steps and a uint32 millis() wrap are all rejected."""
+    d = np.diff(np.asarray(t, dtype=np.int64))
+    return bool(np.all(imu_ok) and np.all(d > 0) and np.all(d <= MAX_GAP_MS))
 
 
 def windows(d, stride):
@@ -101,8 +104,10 @@ def export(d, W, h_path, parity_path):
 // PROTOTYPE for a controlled demo: held-out (leave-one-session-out, stride 1) results are in ml/README.md;
 // below the proposed bar (macro F1 0.85, EDGE recall 0.90). On-device check pending.
 // Cadence: predict on every new row (stride 1, ~125 ms at 8 Hz) once 8 rows are buffered.
-// Skip the prediction (keep the previous output) if any of the 8 rows has imu_ok = 0
-// or two rows are more than {MAX_GAP_MS} ms apart. No-echo rows (echo_ok = 0) are normal input.
+// If f1_window_ok() fails (a row with imu_ok = 0, or timestamps not strictly increasing in steps of at most
+// {MAX_GAP_MS} ms: duplicates, backwards steps and a millis() wrap are rejected), the prediction for that row is
+// UNKNOWN and the window warms up again. Never present the last class as a current prediction.
+// No-echo rows (echo_ok = 0) are normal input.
 #pragma once
 #include <math.h>
 #include <stdint.h>
@@ -120,11 +125,11 @@ static const float F1_INTERCEPT[F1_N_CLASS] = {{{arr(lr.intercept_)}}};
 
 typedef struct {{ uint32_t t_ms; float dist_cm, pitch, roll, ax, ay, az, gx, gy, gz; uint8_t echo_ok, imu_ok; }} f1_row_t;
 
-// rows[0..F1_WIN-1], oldest first. Returns 0 if the window must be skipped.
+// rows[0..F1_WIN-1], oldest first. Returns 0 if the window must not be used (prediction UNKNOWN).
 static int f1_window_ok(const f1_row_t *rows) {{
   for (int i = 0; i < F1_WIN; i++) {{
     if (!rows[i].imu_ok) return 0;
-    if (i && rows[i].t_ms - rows[i - 1].t_ms > F1_MAX_GAP_MS) return 0;
+    if (i && (rows[i].t_ms <= rows[i - 1].t_ms || rows[i].t_ms - rows[i - 1].t_ms > F1_MAX_GAP_MS)) return 0;
   }}
   return 1;
 }}
@@ -183,7 +188,27 @@ static int f1_predict(const float *feat, float *probs) {{
                 rows.append(flat + [1, int(np.argmax(pr))] + list(pr))
             else:
                 rows.append(flat + [0, -1, 0, 0, 0])
-    np.savetxt(parity_path, np.array(rows, dtype=np.float64), delimiter=",", fmt="%.9g")
+    # Boundary cases for the gate, built from the first usable real window: the C gate must give the same answer.
+    g0 = d.groupby("session_id", sort=False).get_group(d.session_id.iloc[0]).iloc[:WIN]
+    base_t = g0.t_ms.values.astype(np.int64)
+    cases = {"step_250_ok": np.arange(WIN) * 250 + 1000, "step_251": np.r_[np.arange(WIN - 1) * 125 + 1000, 1000 + 6 * 125 + 251],
+             "duplicate": np.r_[base_t[:4], base_t[3], base_t[5:]], "backwards": np.r_[base_t[:4], base_t[3] - 10, base_t[5:]],
+             "uint32_wrap": (np.arange(WIN) * 125 + 4294967040) % 4294967296}
+    for name, tt in cases.items():
+        for imu_bad in (False, True):
+            io = g0.imu_ok.values.copy()
+            if imu_bad: io[2] = 0
+            dist, eo, imu = g0.distance_cm.values, g0.echo_ok.values, g0[IMU].values
+            flat = []
+            for i in range(WIN):
+                flat += [int(tt[i]), 0 if not eo[i] else dist[i]] + [0 if not io[i] else x for x in imu[i]] + [eo[i], io[i]]
+            if window_ok(tt, io):
+                pr = lr.predict_proba(sc.transform(pd.DataFrame([features(dist, eo, imu)], columns=FEATS)))[0]
+                rows.append(flat + [1, int(np.argmax(pr))] + list(pr))
+            else:
+                rows.append(flat + [0, -1, 0, 0, 0])
+            print(f"  boundary {name}{' +imu fault' if imu_bad else ''}: window_ok={window_ok(tt, io)}")
+    np.savetxt(parity_path, np.array(rows, dtype=np.float64), delimiter=",", fmt="%.10g")
     print("exported", classes, "parity windows", len(rows), "of which usable", sum(r[-5] for r in rows))
 
 

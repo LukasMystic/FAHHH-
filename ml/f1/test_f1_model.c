@@ -23,5 +23,6 @@ int main(int argc, char **argv) {
     }
   }
   printf("windows=%d gate_match=%d usable=%d class_match=%d max_prob_diff=%.2e\n", n, ok_gate, used, ok_cls, maxd);
+  if (n == 0 || used == 0) { printf("FAIL: empty fixture (no windows or no usable predictions)\n"); return 1; }
   return (ok_gate == n && ok_cls == used && maxd < 1e-4) ? 0 : 1;
 }

@@ -2,8 +2,10 @@
 // PROTOTYPE for a controlled demo: held-out (leave-one-session-out, stride 1) results are in ml/README.md;
 // below the proposed bar (macro F1 0.85, EDGE recall 0.90). On-device check pending.
 // Cadence: predict on every new row (stride 1, ~125 ms at 8 Hz) once 8 rows are buffered.
-// Skip the prediction (keep the previous output) if any of the 8 rows has imu_ok = 0
-// or two rows are more than 250 ms apart. No-echo rows (echo_ok = 0) are normal input.
+// If f1_window_ok() fails (a row with imu_ok = 0, or timestamps not strictly increasing in steps of at most
+// 250 ms: duplicates, backwards steps and a millis() wrap are rejected), the prediction for that row is
+// UNKNOWN and the window warms up again. Never present the last class as a current prediction.
+// No-echo rows (echo_ok = 0) are normal input.
 #pragma once
 #include <math.h>
 #include <stdint.h>
@@ -21,11 +23,11 @@ static const float F1_INTERCEPT[F1_N_CLASS] = {5.01401278f, -11.0810728f, 6.0670
 
 typedef struct { uint32_t t_ms; float dist_cm, pitch, roll, ax, ay, az, gx, gy, gz; uint8_t echo_ok, imu_ok; } f1_row_t;
 
-// rows[0..F1_WIN-1], oldest first. Returns 0 if the window must be skipped.
+// rows[0..F1_WIN-1], oldest first. Returns 0 if the window must not be used (prediction UNKNOWN).
 static int f1_window_ok(const f1_row_t *rows) {
   for (int i = 0; i < F1_WIN; i++) {
     if (!rows[i].imu_ok) return 0;
-    if (i && rows[i].t_ms - rows[i - 1].t_ms > F1_MAX_GAP_MS) return 0;
+    if (i && (rows[i].t_ms <= rows[i - 1].t_ms || rows[i].t_ms - rows[i - 1].t_ms > F1_MAX_GAP_MS)) return 0;
   }
   return 1;
 }

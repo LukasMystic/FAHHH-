@@ -1,0 +1,21 @@
+windows per class: {'SAFE_FLOOR': 263, 'EDGE': 137, 'OBSTACLE': 59} | sessions per class: {'EDGE': 6, 'OBSTACLE': 3, 'SAFE_FLOOR': 13}
+
+majority class:                                            macroF1=0.24  recall SAFE=1.00 EDGE=0.00 OBST=0.00
+RF | all features                          macroF1=0.46  recall SAFE=0.73 EDGE=0.39 OBST=0.25
+LogReg | all features                      macroF1=0.47  recall SAFE=0.59 EDGE=0.52 OBST=0.36
+RF | distance only                         macroF1=0.46  recall SAFE=0.33 EDGE=0.83 OBST=0.36
+LogReg | distance only                     macroF1=0.37  recall SAFE=0.16 EDGE=0.86 OBST=0.46
+RF | no orientation / no means (motion+dist) macroF1=0.43  recall SAFE=0.62 EDGE=0.39 OBST=0.29
+LogReg | no orientation / no means (motion+dist) macroF1=0.38  recall SAFE=0.34 EDGE=0.45 OBST=0.54
+
+Confusion (RF, all features; rows = true, cols = predicted): ['SAFE_FLOOR', 'EDGE', 'OBSTACLE']
+[[193  44  26]
+ [ 55  54  28]
+ [ 23  21  15]]
+RF | all | RANDOM split (leaky, for contrast) macroF1=0.86  recall SAFE=0.90 EDGE=0.87 OBST=0.83
+
+Rows: per class, sessions, echo_ok rate, median distance when echo
+EDGE        rows= 591 sessions= 6 echo_ok=9% med_dist_cm=58 (n=51)
+OBSTACLE    rows= 257 sessions= 3 echo_ok=32% med_dist_cm=13 (n=83)
+SAFE_FLOOR  rows=1164 sessions=13 echo_ok=27% med_dist_cm=79 (n=313)
+sessions with more than one class: 3 of 19

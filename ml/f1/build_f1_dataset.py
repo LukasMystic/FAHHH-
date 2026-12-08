@@ -1,8 +1,8 @@
 """Build one F1 dataset CSV from the Serial Bluetooth Terminal logs (analysis copy).
 
 Differences from bt_log_to_csv.py (William's converter, unchanged):
-- keeps no-echo rows with their label and adds echo_ok (D3 proposal: echo_ok = valid flag),
-  instead of blanking their label;
+- keeps no-echo rows with their label; splits the firmware's single `valid` flag into
+  echo_ok (distance present and 0 < d <= 400 cm) and imu_ok (all eight IMU values present);
 - applies Dataset/SerielMonitor_Log/label_corrections.csv;
 - writes all sessions into one file with session_id = log timestamp.
 Same as the converter: drops non-data lines, strips the app timestamp, blanks the label for
@@ -57,7 +57,7 @@ def main(logdir, out):
     logdir = Path(logdir)
     corr = load_corrections(logdir / "label_corrections.csv")
     w = csv.writer(open(out, "w", newline=""))
-    w.writerow(FIELDS[:-1] + ["echo_ok", "label", "session_id"])
+    w.writerow(FIELDS[:-1] + ["echo_ok", "imu_ok", "label", "session_id"])
     for f in sorted(logdir.glob("serial_*.txt")):
         sid = f.stem.replace("serial_", "")
         part, cur, last_t, last_key, changed = 1, sid, None, None, None
@@ -66,6 +66,8 @@ def main(logdir, out):
             if p is None:
                 continue
             t, vals, valid, key = p
+            echo_ok = int(math.isfinite(vals[0]) and 0 < vals[0] <= 400)
+            imu_ok = int(all(math.isfinite(v) for v in vals[1:]))
             if last_t is not None and t <= last_t:
                 part += 1; cur = f"{sid}_p{part}"; last_key = changed = None
             last_t = t
@@ -73,7 +75,7 @@ def main(logdir, out):
             if key != last_key:
                 last_key, changed = key, t
             label = LABELS[key] if t - changed >= SETTLE_MS else ""
-            w.writerow([t] + vals + [valid, label, cur])
+            w.writerow([t] + vals + [echo_ok, imu_ok, label, cur])
 
 
 if __name__ == "__main__":

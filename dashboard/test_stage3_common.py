@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from fake_publisher_v5 import announce_online, invalid_messages
 from mqtt_common import T_EVENTS, T_ONLINE, T_STATUS
-from stage3_common import PRESETS, STALE_AFTER_S, Simulator, Store, parse_event, parse_status, with_gaps
+from stage3_common import PRESETS, STALE_AFTER_S, WARNING, Simulator, Store, parse_event, parse_status, with_gaps
 
 GROUND = PRESETS["ground"]["classes"]
 PAVING = PRESETS["paving"]["classes"]
@@ -350,3 +350,12 @@ def test_no_gap_when_heartbeats_are_regular():
     points = [{"_t": t0 + timedelta(seconds=2 * i), "confidence": 0.5} for i in range(10)]
     _, ys, _ = with_gaps(points, lambda p: p["confidence"])
     assert None not in ys
+
+
+def test_train_crossing_is_a_paving_class_and_a_warning():
+    """4th camera class, agreed by all four on 8 Dec. Not valid for the ground classifier."""
+    raw = json.dumps({"device_id": "unit-01", "uptime_s": 5, "predicted_class": "TRAIN_CROSSING",
+                      "confidence": 0.86, "help": 0}).encode()
+    assert parse_status(raw, PAVING) is not None
+    assert parse_status(raw, GROUND) is None
+    assert PAVING["TRAIN_CROSSING"][1] == WARNING

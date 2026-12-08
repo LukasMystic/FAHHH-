@@ -298,3 +298,20 @@ def test_the_total_budget_stops_trying_more_models(monkeypatch):
         assert False, "should raise"
     except c.CompanionError as exc:
         assert exc.reason == "busy" and client.calls == ["a"]
+
+
+def test_train_crossing_is_explained_in_both_languages():
+    """The camera model's 4th class (agreed 8 Dec) reaches the facts and the offline summary, in EN and ID."""
+    now = datetime.now()
+    s = Store(PRESETS["paving"]["classes"])
+    s.handle(T_ONLINE, b"1", now=now - timedelta(seconds=4))
+    s.handle(T_STATUS, json.dumps({"device_id": "unit-01", "uptime_s": 2, "predicted_class": "TRAIN_CROSSING",
+                                   "confidence": 0.86, "help": 0}).encode(), now=now - timedelta(seconds=2))
+    facts = c.build_facts(s.snapshot(), "paving", 5, simulated=False)
+    assert "Train crossing" in facts["current_prediction"] and "86%" in facts["current_prediction"]
+    assert "Train crossing" in c.facts_text(facts)
+    assert "train crossing" in " ".join(facts["model_facts"]).lower()
+    en = c.fallback_answer(facts, "en")
+    idn = c.fallback_answer(facts, "id")
+    assert "Train crossing" in en and "86%" in en
+    assert "Perlintasan" in idn and "86%" in idn

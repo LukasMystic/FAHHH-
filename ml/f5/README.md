@@ -20,11 +20,16 @@ Decision rule on the cane (`f5_smoothing.h`): average the probabilities of the l
 | Test result (int8) | Accuracy | Line | Plain | Crossing | Warning |
 |---|---|---|---|---|---|
 | Per photo, Edge Impulse 0.6 threshold | 57.0% | 65% | 30% | 79% | 60% |
-| **Average of last 3 photos** | **73.5%** | 81% | 44% | 86% | **87%** |
+| Per photo, no threshold | 66.7% | 78% | 41% | 79% | 72% |
+| **Average of last 3 photos, no threshold** | **73.5%** | 81% | 44% | 86% | **87%** |
+
+Removing the threshold accounts for 57.0% → 66.7%; averaging adds 66.7% → 73.5% (paired test on the same photos:
+33 fixed vs 16 broken, p = 0.02; warning 12 vs 3, p = 0.035).
 
 Limits: one session per test class; plain floor weak; the delay at a class change (~2 photos) not measured.
 
 **Use:** Arduino IDE → Add .ZIP Library → `SIC_8_inferencing.zip`; open *Examples → SIC_8_inferencing → esp32 →
 esp32_camera*; **comment out `#define CAMERA_MODEL_ESP_EYE` (line 35) and enable `CAMERA_MODEL_AI_THINKER`**; board
 *AI Thinker ESP32-CAM*; add `#include "f5_smoothing.h"` and call `f5_smooth_push()` after `run_classifier()`.
-Check: `python3 test_f5_smoothing.py results/e2b_int8_test_probs.txt` → 73.5% / 87%, as Python.
+Check: `python3 test_f5_smoothing.py results/e2b_int8_test_probs.txt` compares the C decision with Python photo by
+photo (249/249 must match) and fails if accuracy or warning recall differ from 73.5% / 87%.

@@ -2,7 +2,7 @@
 
 The working brief for Stage 3, for the four of us **and** for any AI agent working for one of us. Read it after `AGENTS.md`.
 
-> **Status: working draft, updated Fri 4 Dec 2026, 12:00 WIB** (Stanley, with Claude). `AGENTS.md` is still the Stage 2 version; until the team agrees a new one, this file is the Stage 3 brief. Scope, roles, the parts plan and the timeline were **agreed by all four on 30 Nov**; on **Wed 2 Dec** the team chose **both models** and a new split of work (reported by Stanley, 2 Dec 22:30–22:49). Anything still marked **Proposed** needs all four 👍 (`AGENTS.md` §4); agents: don't treat it as decided.
+> **Status: working draft, updated Tue 8 Dec 2026, 20:00 WIB** (Stanley, with Claude). `AGENTS.md` is still the Stage 2 version; until the team agrees a new one, this file is the Stage 3 brief. Scope, roles, the parts plan and the timeline were **agreed by all four on 30 Nov**; on **Wed 2 Dec** the team chose **both models** and a new split of work (reported by Stanley, 2 Dec 22:30–22:49). Anything still marked **Proposed** needs all four 👍 (`AGENTS.md` §4); agents: don't treat it as decided.
 >
 > **§14 is the live working context** (Stanley's rule, 30 Nov): whoever works on SENTRA, human or agent, reads it first and updates it after every step.
 >
@@ -47,7 +47,7 @@ All four agreed this scope on 30 Nov (§4). On Wed 2 Dec the team chose **both m
 | F2 | Alerts driven by the prediction: vibration, buzzer, OLED | Must |
 | F3 | SOS button (3 s hold); what is agreed and what is pending: §11 | Must |
 | F4 | Streamlit companion dashboard, with simulation mode | Must (merged 1 Dec) |
-| F5 | Guiding-block checkpoints: ESP32-CAM classifies *plain floor* / *line block* / *warning block* (Edge Impulse), sends the class to the ESP32 over UART | Must (decided 2 Dec) |
+| F5 | Guiding-block checkpoints: ESP32-CAM classifies *plain floor* / *line block* / *warning block* / *train crossing* (Edge Impulse; 4th class agreed by all four on 8 Dec) and sends the class to the cane's ESP32 (planned over UART; **ESP-NOW proposed 8 Dec**, §12) | Must (decided 2 Dec) |
 | F6 | LLM companion, on the dashboard only, never on the cane | Could; William is building it |
 | — | RFID station checkpoints | Won't: needs KAI Commuter to install tags, and breaks the carried-by-the-user rule. It was a Wokwi stand-in in Stage 2 |
 | — | Station / platform identification | Won't in Stage 3; **Stage 4 idea** (multi-source radio fingerprinting with a phone app, no installation at KAI; §14, 2 Dec evening) |
@@ -70,6 +70,7 @@ All four agreed this scope on 30 Nov (§4). On Wed 2 Dec the team chose **both m
 | 30 Nov | Buy only what both models need now; the model's own parts after Wed 2 Dec, with Instant or Same Day delivery | Agreed. Buy-now order paid 30 Nov: Rp126.502, split four ways (§7) |
 | 30 Nov | Streamlit dashboard (F4) built; T5, T8 and T9 passed with the fake cane | **Merged 1 Dec (PR #15, approved by William).** Not yet tested with the real cane |
 | 30 Nov | **Submission deadline is Fri 11 Dec** (the committee). The last two days of the timeline move one day earlier and the Sun 13 Dec buffer is gone (§9) | Deadline: committee. New dates: Stanley to post in the group |
+| 8 Dec | F5's 4th class **`train_crossing`** (with plain floor, line block, warning block) | **Agreed by all four** (reported by Stanley, 8 Dec) |
 | 30 Nov | William's PR #15 review: merge as the Stage 3 dashboard MVP after four fixes, no major refactoring; C3 v5 stays a draft until the team agrees | All fixes done, plus the quick-reconnect fix; 32 tests pass. Merged 1 Dec |
 | 30 Nov | C3 v5 direction (PR #15 thread): a Stage 3 topic prefix, `UNKNOWN` allowed in status, a confidence threshold picked from validation data, the cane as the source of truth for help | **Stanley and William agree; still needs Gebi and Kezia** (not discussed on Wed 2 Dec, §11) |
 | 1 Dec | PR #16 (this brief) approved and merged as the Stage 3 working brief. William keeps scope, roles and timeline as agreed; the model-specific decisions stay pending until Wed 2 Dec | Merged 1 Dec |
@@ -240,10 +241,13 @@ Stanley's proposals (PR #15, 30 Nov) and William's answer: he agrees with all th
 - [x] Who drafts the C3 change: Stanley
 - [ ] **Which model we keep if only one works by Tue 8 Dec** (§3)
 - [ ] **Firmware back on the MPU6050** (William): I2C 0x68, pitch/roll from accel + gyro on the ESP32, before Sat 5 Dec
-- [ ] New pin map (C1, Gebi): William's proposal, **as built and tested 3–4 Dec** (`tests/bench/WIRING.md`): OLED and MPU6050 on I2C 21/22, buzzer 14 (1 kΩ), vibration TX2/GPIO 17, SOS 13, HC-SR04 26/27 on 3.3 V; camera UART pins still open
+- [ ] New pin map (C1, Gebi): William's proposal, **as built and tested 3–4 Dec** (`tests/bench/WIRING.md`): OLED and MPU6050 on I2C 21/22, buzzer 14 (1 kΩ), vibration TX2/GPIO 17, SOS 13, HC-SR04 26/27 on 3.3 V; camera link: UART pins still open, ESP-NOW proposed instead (below)
 - [ ] **Sat 5 Dec at 5 stations:** which stations; permission to record and film; how the ground data is logged (laptop over USB, or MQTT over a hotspot); how the camera saves photos (Android hotspot or microSD)
 - [ ] Acceptance criteria (pending): William proposes macro F1 ≥ 0.85 and EDGE recall ≥ 0.90 on sessions the model never saw (`schemas/SCHEMAS.md` §4). The PRD's 300 ms alert target conflicts with 3 matching predictions at 8 Hz (250–375 ms before inference and actuation): choose the sample rate and stabilisation together, then measure the real latency
 - [ ] The success targets in the PRD (to match the acceptance criteria)
+- [ ] **F5 scope under the cut-off (all four):** F5 is Must since 2 Dec; some reviews on 8 Dec called Stage 3 "camera-free" from out-of-date context. Confirm F5 stays in (test on the ESP32-CAM) or moves to future work
+- [ ] **Camera link (Proposed 8 Dec, Stanley):** the ESP32-CAM is soldered onto its MB board, so its free GPIOs are not reachable without soldering. Proposal: send the class over **ESP-NOW** (no wiring, no router, a few ms): one small message per photo (sequence, class, 4 probabilities, time); the cane treats the camera as UNKNOWN after ~2 s without a message. Needs: C1 change (Gebi) and all four 👍; ESP-NOW receiver in #19 (William); camera sender sketch (Stanley/Claude); a bench test (Wi-Fi channel must match the hotspot when MQTT is on)
+- [ ] **Bench test of both models on the hardware** (Stanley with William, #19): time per prediction, hazard-to-cue delay (300 ms question), F5 time per photo and line-to-warning delay
 - [ ] F6 (LLM companion, William): Gemini free tier or a local model (Ollama)
 - [ ] C3 v5: topic prefix, `UNKNOWN`, source of truth for help (Stanley and William agree, §11; needs Gebi and Kezia), a boot/session ID or sequence number (William), and room for both models' classes
 - [ ] **D3, data and features (Stanley and William, PRs #17–#19):** how no-echo is stored (separate from the `valid` flag, for example `echo_ok`), window features (about 1 s: distance min/max/mean/std and slope, pitch/roll mean, accel variance), the labelling method (button on the cane, hold a laptop key, or `record.py`'s type-and-Enter), window warm-up and stabilisation latency against the 300 ms target. **No training data is recorded until this is decided** (William's README), so it must be settled before Sat 5 Dec
@@ -489,7 +493,7 @@ Don't: wire or mount anything on the cane, record data, solder.
 
 ### Sat 5 Dec: recording plan (Proposed, revised 03:20; needs the team's OK this morning)
 
-Classes (Stanley, 5 Dec 03:03): **F1** ground classifier (HC-SR04 + MPU6050): *safe floor* / *edge* (stairs; the platform gap is **not** recorded) / *obstacle ahead* (pillar, bench, a teammate standing in). **F5** guiding blocks (camera): *plain floor* / *line block* / *warning block* / **train crossing** (new, Proposed: a 4th class needs all four 👍; photos are collected anyway and the class is decided Sun 6 Dec by how many we get).
+Classes (Stanley, 5 Dec 03:03): **F1** ground classifier (HC-SR04 + MPU6050): *safe floor* / *edge* (stairs; the platform gap is **not** recorded) / *obstacle ahead* (pillar, bench, a teammate standing in). **F5** guiding blocks (camera): *plain floor* / *line block* / *warning block* / **train crossing** (4th class, **agreed by all four on 8 Dec**).
 
 **Changed at 03:10 (Stanley):** no laptop on a USB cable in a crowded station (trip and safety hazard), and no saving camera stills one by one from the web page. Instead:
 
@@ -514,6 +518,14 @@ Classes (Stanley, 5 Dec 03:03): **F1** ground classifier (HC-SR04 + MPU6050): *s
 - **Labelling rules:** label what is physically on the floor (Cilejit: a line block laid where a warning block belongs is labelled line block, noted for the report); mixed photos: warning block if dots are clearly visible in the lower half, otherwise the main pattern in the lower half.
 - **Split by folder** (near-identical frames never in both): test = s007, s010, s017, s022, s027 (plain 66, line 81, warning 60, crossing 42; 13–28% per class); everything else train. Sorted copies: `Dataset/F5_sorted/{train,test}/<class>/`, with `manifest.csv` (source of every photo). Tools: `outputs/f5_tools/`.
 - **Next:** upload to Edge Impulse (train/test kept as they are, no automatic split), train, check the confusion matrix.
+
+### Mon 7 – Tue 8 Dec: models trained and handed off
+
+- **F5 (camera), PR #25:** Edge Impulse version 5 "E2b" (MobileNetV1 0.25, 96×96 Squash, int8; ESP32 estimate 0.96 s per photo, 126 KB RAM). On 249 photos from 5 sessions never used in training: per photo 57.0% (warning 60%); **average of the last 3 photos 73.5%, warning 87%**. William reproduced it (8 Dec). Not yet run on the ESP32-CAM.
+- **F1 (ground), PR #24, approved by William 8 Dec:** v2 = separate `echo_ok` / `imu_ok`, one feature path, prediction every row (stride 1), UNKNOWN on a rejected window. Leave-one-session-out: macro F1 0.68, edge recall 0.69 (a random split would show 0.86, misleading). Below the proposed bar; the guideline sets no minimum score. William integrated v2 into #19 (8 Dec).
+- **Checks:** F5 blind label check 87% agreement; F1 nested test of 10 models: none reliably better than logistic regression. Details: `tests/results/2026-12-07_*` (in #24/#25).
+- **F1 fix for Stage 4:** new recording with the HC-SR04 tilted down, longer mixed sessions (the forward-pointing sensor gave an echo on only 9% of edge rows).
+- **Decided 8 Dec:** `train_crossing` as F5's 4th class (all four).
 
 ### Next steps after today
 

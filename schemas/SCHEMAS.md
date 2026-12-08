@@ -3,24 +3,22 @@
 | Item | Value |
 |---|---|
 | Author | William (Role 3 — Firmware & On-device Model) |
-| Status | **PROPOSED — for review, not an approved contract** |
-| Date | 30 November 2026 |
-| Baseline | Stage 3 PRD (29 Nov), PR #15 dashboard and PR #16 working brief |
-| Reviewers requested | Gebi (hardware/C1), Stanley (dashboard/model/C3), Kezia (PRD alignment) |
+| Status | **PROPOSED — for review. Published contracts require separate approval.** |
+| Updated | 8 December 2026 |
+| Baseline | Stage 3 PRD, PR #15 dashboard, PR #16 working brief, PR #23 bench, PR #24 F1 prototype |
+| Reviewers | Gebi (hardware/C1), Stanley (dashboard/model/C3), Kezia (PRD alignment) |
 
 ## 1. Scope and boundaries
 
-This documentation-only proposal defines interfaces before implementation. Ground classification is the working assumption from the PRD; the model choice remains pending on 2 December. If the team selects the camera as the primary model, revise these schemas before recording data or committing model-specific firmware.
+This proposal covers a camera-free Stage 3 prototype. The F1 ground classifier from PR #24 is the candidate for a controlled bench demo. Its model handoff and on-device acceptance still require review.
 
-- F1: on-device ground classifier (proposed HC-SR04 and MPU6050).
-- F2: local class-driven feedback (motor, buzzer, OLED).
+- F1: on-device ground classification using HC-SR04 and MPU6050.
+- F2: local class-driven feedback on the motor, buzzer and OLED.
 - F3: local SOS button and confirmation.
-- F4: report status and events to Stanley's dashboard; dashboard code is out of scope.
-- F5: optional camera interface only. F6, RFID, train beacons, and station installation are out of scope.
+- F4: best-effort reporting to Stanley's dashboard.
+- F5 camera and UART, F6, RFID, train beacons and station installation are outside this proposal.
 
-Local inference and feedback must not wait for MQTT or the dashboard. This is a student bench prototype, not a validated mobility or emergency-response device. Test in controlled stationary conditions with sighted teammates; no trials at actual platform edges, moving trains, or hazardous drops.
-
-This PR does **not** change the published Stage 2 contracts, firmware, dashboard, or role ownership. C1 requires Gebi's agreement, C2 requires team review, and C3 v5 must follow the team's contract-change procedure before integration. The examples in this proposal are illustrative, not experimental evidence.
+Local inference and feedback run independently of MQTT. Use this student prototype only for controlled bench testing with sighted teammates. Keep tests away from platform edges, moving trains and hazardous drops. The published Stage 2 contracts remain in effect for Stage 2. Gebi owns C1 approval, and the team reviews the C2 and C3 v5 proposals before integration.
 
 ## 2. Architecture
 
@@ -29,7 +27,7 @@ flowchart TD
     H["HC-SR04 + MPU6050"] --> S["ESP32 sample acquisition"]
     S --> R["Serial recording (CSV)"]
     S --> F["Feature extraction"]
-    F --> M["Trained on-device model"]
+    F --> M["On-device model"]
     M --> P["Prediction stabilization"]
     P --> A["Motor, buzzer, OLED"]
     B["SOS button"] --> A
@@ -38,139 +36,135 @@ flowchart TD
     N --> D["Streamlit dashboard"]
 ```
 
-Recording mode produces actual sensor readings but does not claim model inference, activate class alerts, or publish live predictions. Inference mode becomes eligible only after model export, hardware checks and parity evaluation.
+Recording mode logs sensor readings and leaves class alerts and live prediction publishing inactive. Inference mode requires the reviewed model artifact, hardware checks and parity verification.
 
 ## 3. C1 — Physical interface proposal
 
-See [pinmap.csv](pinmap.csv) for the proposed GPIO mapping, adapted from Stage 2. ESP32 board variant and module specifications must be confirmed by Gebi before wiring or powering hardware.
+[pinmap.csv](pinmap.csv) captures the mapping used by the standalone bench sketches in PR #23. Final C1 approval, including electrical checks and cane mounting, belongs to Gebi.
 
-| Device | Interface | Proposed detail |
+| Device | Interface | Bench baseline |
 |---|---|---|
-| HC-SR04 | TRIG / ECHO | GPIO 26 / 27; verify safe echo level shifting |
-| MPU6050 | I2C | SDA 21, SCL 22; address 0x68 assumed |
-| SSD1306 OLED | I2C | Shared bus; address 0x3C assumed |
-| SOS | Digital input | GPIO 13; active-low, internal pull-up |
-| Vibration | Driver input | GPIO 17; verify polarity and driver ratings |
-| Buzzer | Driver input | GPIO 14; confirm passive/active module |
-| ESP32-CAM | UART | GPIO assignment deferred until F5 decision |
+| HC-SR04 | TRIG / ECHO | GPIO 26 / 27. Direct ECHO remains provisional pending measurement on the exact module |
+| MPU6050 GY-521 | I2C | SDA 21 / SCL 22. Address `0x68` observed |
+| SSD1306 OLED | I2C | Same bus on GPIO 21 / 22. Address `0x3C` observed |
+| SOS | Digital input | GPIO 13, active-low, internal pull-up |
+| Vibration | Driver input | GPIO 17. Gebi to confirm the exact module, polarity and power requirements |
+| Passive buzzer | Signal | GPIO 14. Bench starting tone around 3.5 kHz with distinct pulse patterns per alert per the C2 discussion |
 
-Use the actual schematic and module datasheets for the power, ground, I2C pull-up, voltage-level and current design. Do not connect a 5 V ECHO signal directly to the ESP32 input or drive a motor directly from a GPIO. Hardware owner must approve the level-shifting, driver circuitry and power budget. Sensor placement and orientation must be fixed before dataset recording; document the mounting geometry.
+Gebi checks the ECHO-high pulse against the input limits for the actual ESP32 board before approving the final connection. Use the schematic and component datasheets for level shifting, driver circuitry, pull-ups and the power budget. Record sensor placement and orientation per session and use the same mounting for the demo, or record new data and re-evaluate after changes.
 
 ## 4. Dataset interface — recording and training
 
-The proposed serial interface is 115200 baud, with a nominal sample period of 125 ms (8 Hz). The board emits the sample timestamp, measurements and validity flag. The laptop recorder appends the label and session ID as described below. Onboard label buttons versus laptop keys remain a team decision (PRD and PR #16 differ); the stored CSV format is independent of the labeling method.
+The proposed Serial interface runs at 115200 baud with a nominal sample period of 125 ms (8 Hz). The device emits measurements and two independent flags. The recorder appends the label and session ID.
 
-**Serial header (device output):**
+**Serial header (device output)**
 
 ```csv
-t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,valid
+t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,echo_ok,valid
 ```
 
-**Dataset header (laptop output):** see [dataset.csv](dataset.csv).
+**Dataset header (recorder output)** See [dataset.csv](dataset.csv).
 
 | Field | Type / unit | Meaning |
 |---|---|---|
 | t_ms | uint32, ms | Boot-relative sample time |
-| distance_cm | float, cm | Raw ultrasonic slant range, not vertical height |
-| pitch_deg | float, degrees | Signed accelerometer-derived pitch |
-| roll_deg | float, degrees | Signed accelerometer-derived roll |
+| distance_cm | float, cm | Raw ultrasonic slant range when `echo_ok=1`. Emit `nan` when `echo_ok=0` |
+| pitch_deg, roll_deg | float, degrees | Signed accelerometer-derived tilt, matching the legacy capture |
 | ax_g, ay_g, az_g | float, g | Scaled acceleration axes |
 | gx_dps, gy_dps, gz_dps | float, degrees/s | Scaled angular velocity axes |
-| valid | integer 0 or 1 | 1 only when both sensor reads succeed |
-| label | string or blank | Ground-truth class assigned by recorder |
+| echo_ok | integer 0 or 1 | 1 for a finite echo in the supported range `0 < distance_cm <= 400` |
+| valid | integer 0 or 1 | 1 when the MPU6050 read succeeds and all required IMU values are finite |
+| label | string or blank | Ground-truth class assigned by the recorder |
 | session_id | string | Unique recording session |
 
-Ground labels are SAFE_FLOOR, EDGE, and OBSTACLE. Leave label blank for transitions, uncertain observations and invalid samples. Invalid measurements may contain nan; keep them for QA and exclude from training. Distance out of the valid sensor/PRD range is not a usable training value. Start a new session on device restart or timestamp wrap; do not splice interrupted measurements into one session. Keep session metadata (location, holder identifier, sensor mounting, notes) separately, anonymized when shared. Diagnostic serial lines start with #; the recorder ignores them and repeated CSV headers.
+| Condition | `echo_ok` | `valid` | Treatment |
+|---|---|---|---|
+| In-range echo and healthy IMU | 1 | 1 | Eligible for labeling and inference |
+| Timeout or out-of-range echo and healthy IMU | 0 | 1 | Retain `distance_cm=nan`. Eligible for labeling and inference |
+| In-range echo and IMU fault | 1 | 0 | Keep the distance for QA. Leave label blank and reset the model window |
+| No usable echo and IMU fault | 0 | 0 | Retain for QA. Leave label blank and reset the model window |
 
-### Feature contract (proposed baseline)
+A missing echo can occur on clear floors and near hazards. The flag records echo availability. It cannot independently diagnose an ultrasonic disconnect.
 
-| Index | Feature | Definition |
-|---|---|---|
-| 0 | distance_cm | Current valid slant range |
-| 1 | pitch_deg | Current signed pitch |
-| 2 | roll_deg | Current signed roll |
-| 3 | delta_cm | Current distance minus the preceding valid distance |
+Ground labels are `SAFE_FLOOR`, `EDGE`, and `OBSTACLE`. Leave labels blank during transitions, uncertain observations and IMU faults. **Proposed labeling for new sessions:** use the #18 laptop recorder. Press `1` (safe floor), `2` (edge) or `3` (obstacle), then Enter to set the active class once settled. Press `0` + Enter before moving between targets. The team still needs to reconcile the PRD, working brief and recorder methods. Preserve the earlier Bluetooth logs and their reviewed label corrections as legacy data.
 
-Compute delta only for consecutive usable samples within 250 ms. Reset the feature window on invalid samples, session resets or gaps; do not impute a hazard class from unavailable readings. Exclude label-transition neighborhoods during training. If a different feature set or normalization is chosen, version the feature order, preprocessing and model together. The exact preprocessing must match Python and ESP32.
+Start a new session on a reboot or timestamp wrap. Keep date, location, holder and mounting notes separately and anonymize them when sharing data. The recorder ignores diagnostics starting with `#` and repeated headers.
+
+**Legacy import.** The old combined `valid` flag can represent no echo or an IMU failure. Reconstruct each flag from its own sensor columns and any available read-status evidence. Missing or nonfinite required IMU values make `valid=0`. Retain these rows for QA and exclude windows that span them. Keep any finite in-range distance as echo evidence. Quarantine ambiguous or malformed measurements and report how many rows and windows are affected before re-exporting the model.
+
+### Feature contract (PR #24 F1 candidate)
+
+Use eight consecutive usable samples, oldest first. At 8 Hz the first and eighth timestamps are 875 ms apart. The candidate feature order is defined in `ml/f1/f1_model.h`:
+
+| Indices | Features |
+|---|---|
+| 0–2 | `echo_frac`, `dist_min`, `dist_med` |
+| 3–6 | Mean and sample standard deviation of `pitch_deg`, followed by those of `roll_deg` |
+| 7–12 | Mean and sample standard deviation of each of `ax_g`, `ay_g`, `az_g`, in that order |
+| 13–18 | Mean and sample standard deviation of each of `gx_dps`, `gy_dps`, `gz_dps`, in that order |
+
+`echo_frac` is the number of usable echoes divided by eight. Distance minimum and median use only usable echoes. When none are available, the exported candidate uses 400 cm for both features. Sample standard deviation uses denominator `n-1`. Match the artifact's feature order, normalization, sensor axes, units, tilt calculation and class index order (`EDGE`, `OBSTACLE`, `SAFE_FLOOR`).
+
+Proposed D3 window rules: reset on IMU faults, session changes, non-increasing timestamps or gaps above 250 ms. Continue through no-echo rows with a healthy IMU. Wait for eight usable rows after a reset. Share the same segmentation and feature extraction across training, parity fixtures and inference. Version preprocessing with the model and document the V1 label eligibility and obstacle label clean-up used in held-out scoring.
 
 ### Evaluation handoff
 
-- Target real dataset: at least 600 labeled rows, aim at 200 per class; the PRD metric table proposes a minimum of 150 per class. Count valid, usable rows separately from raw recordings.
-- Split by session, not randomly by adjacent rows. Each held-out class should be represented; preserve the test partition before tuning.
-- Proposed targets: macro F1 ≥ 0.85 and EDGE recall ≥ 0.90. Report confusion matrix and per-class results; no results are claimed here.
-- Deliver a trained model artifact, feature specification, held-out parity vectors and measured metrics. William checks on-device equivalence before integration. Training ownership remains proposed pending agreement.
+- Proposed collection target: 200 usable labeled rows per class, 600 total. Kezia and the team still need to reconcile the PRD's 150-per-class and 200-per-class wording. Report raw rows, eligible rows and usable windows separately.
+- Split by `session_id` and keep segments of a session together. Preserve held-out sessions during tuning.
+- Proposed targets: macro F1 ≥ 0.85 and EDGE recall ≥ 0.90. The earlier PR #24 pipeline reported 0.73 and 0.66 for V1. Rerun the session-based evaluation after legacy cleanup and report per-class results and the confusion matrix.
+- Stanley owns the training pipeline and metrics. William deploys the reviewed export in #19. Handoff includes the model, feature spec and Python-to-ESP32 parity fixtures for healthy echo, no-echo, IMU fault and timing gaps. Compare class and confidence when the alert decision uses confidence.
 
 ## 5. C2 — Prediction, feedback and SOS (draft)
 
-Prediction interface: class enum plus confidence in [0,1]. UNKNOWN describes unavailable, invalid or not-yet-stable inference, not a fourth training label.
+Prediction reports a class plus confidence in [0,1]. `UNKNOWN` represents warm-up, faults, low confidence or unstable predictions. It is excluded from the training classes.
 
 | Stable state | Proposed feedback |
 |---|---|
 | SAFE_FLOOR | Silent |
 | EDGE | Continuous vibration and fast beeps |
 | OBSTACLE | Pulsed vibration and slower beeps |
-| UNKNOWN | Distinct fault/unavailable cue; never imply a verified safe class |
+| UNKNOWN | Distinct fault or unavailable cue |
 
-The PRD proposes switching after three matching predictions. Invalid inference resets the candidate/stable state to UNKNOWN. At 8 Hz, three samples require approximately 250–375 ms depending on sampling phase before inference/actuation overhead. **This conflicts with a guaranteed 300 ms worst-case alert target.** Decide on sampling and stabilization together, then measure actual latency; this draft does not alter the target.
+PR #24's four-sample evaluation stride gives 500 ms between predictions at 8 Hz. For #19, test a one-sample runtime stride after warm-up. The proposed three-matching-predictions rule can still take 250–375 ms depending on sampling phase, before processing and actuation. D4 must resolve runtime cadence and stabilization. Measure cold-start warm-up separately from hazard-transition-to-physical-cue latency against the 300 ms alert target. Any bounded hold of the last hazard cue is a local C2 behavior and carries no fresh prediction or confidence.
 
-SOS requires a stable three-second hold; a short press must not trigger help. The proposed local latch survives until reset, with local confirmation and warnings given priority so SOS confirmation does not suppress hazard cues. Exact clearance, acknowledgement, reboot behavior and confirmation pattern require team approval. A companion acknowledgement should not be assumed to clear the physical device; no remote command is proposed in this PR.
+SOS requires a stable three-second hold. Short presses leave help inactive. Queue local confirmation behind hazard warnings. The physical clear action, acknowledgement, reboot behavior and confirmation pattern still need team approval. The cane owns its local help state even during a network outage.
 
 ## 6. C3 v5 — Reporting interface proposal for Stanley
 
-The following is a compatibility proposal based on PR #15, **not** a change to Stanley's owned C3 contract. Select a Stage 3 namespace, separate from Stage 2, together. Use a controlled/authenticated test broker where practical; no personal data or credentials in the repository. Reporting is best effort; no delivery or rescue guarantee. Connectivity loss does not stop local inference or alerts.
+The proposed Stage 3 prefix from the PR #15 review is `sic8/fahhh/s3/`. Stanley's published C3 contract and the dashboard remain on their documented protocol until the C3 v5 change is approved and implemented together. Reporting is best effort and stays independent of local inference. Keep personal data and credentials out of telemetry and the repository.
 
-| Topic suffix | Payload | Proposed cadence |
+| Proposed topic | Payload | Cadence |
 |---|---|---|
-| device/status | JSON heartbeat | Every 2 s, plus on SOS |
-| device/events | JSON event | On class change or SOS |
-| device/online | Retained 1/0 | Connect / Last Will |
+| `sic8/fahhh/s3/device/status` | JSON heartbeat | Every 2 s. Extra status on SOS pending |
+| `sic8/fahhh/s3/device/events` | JSON event | On stable class change or help state change |
+| `sic8/fahhh/s3/device/online` | Retained `1` / `0` | `1` after every connect before telemetry. `0` as Last Will |
 
-Example status, illustrative only:
-
-```json
-{"device_id":"unit-01","uptime_s":132,"predicted_class":"EDGE","confidence":0.91,"help":0,"distance_cm":42.0,"tilt_deg":18.0}
-```
-
-Example SOS event, illustrative only:
+Illustrative status while no stable prediction is available:
 
 ```json
-{"device_id":"unit-01","uptime_s":140,"event":"HELP_REQUEST","source":"SOS_BUTTON_3S"}
+{"device_id":"unit-01","uptime_s":132,"predicted_class":"UNKNOWN","confidence":0.0,"help":0,"distance_cm":-1,"tilt_deg":18.0}
 ```
 
-Suggested compatibility conventions: predicted_class uses the selected preset, confidence is finite and between 0 and 1, help is 0/1, distance_cm is raw slant distance, tilt_deg is absolute pitch for the existing dashboard parser, and -1 means no reading for a numeric sensor field. Signed pitch/roll remain in the dataset.
+Allow `UNKNOWN` in status for warm-up, faults, low confidence and unstable predictions. Use a numeric confidence in [0,1] and select the threshold using validation data. `0.0` for unavailable confidence is proposed for dashboard compatibility. The dashboard displays `UNKNOWN` as unavailable. `-1` marks an unavailable numeric sensor reading. `tilt_deg` is absolute pitch for dashboard compatibility, while the dataset retains signed tilt.
 
-Open C3 decisions: UNKNOWN/fault reporting (PR #15 currently rejects UNKNOWN), SOS event versus heartbeat authority, acknowledgement and recovery after reconnect, stale data, namespace/versioning, and handling unavailable confidence. Avoid inventing a valid class during recording or sensor failure. The dashboard must distinguish missing or stale telemetry from current status. After team agreement, Stanley updates the official C3 document and the firmware implements that version.
+The cane is the source of truth for help. `HELP_REQUEST` and `HELP_CLEARED` events report changes. Each heartbeat carries the current `help` flag (0 or 1), including after reconnect. The dashboard gives precedence to current messages within the session and never clears help on its own. D6 still needs decisions on a boot/session ID or sequence number, immediate status on SOS, and replay of offline events. The dashboard must distinguish stale or missing telemetry from current status.
 
-## 7. Optional camera UART — F5 interface sketch
-
-Only if the ground classifier remains primary and F5 is approved, consider a camera-to-ESP32 newline-delimited message. Proposed 115200 8N1, maximum 128 bytes, format version 1, and sequence number scoped to camera boot. Camera classes: PLAIN_FLOOR, LINE_BLOCK, WARNING_BLOCK.
-
-```json
-{"schema_version":1,"seq":12,"predicted_class":"WARNING_BLOCK","confidence":0.87}
-```
-
-Pin assignments, power and level compatibility, freshness timeout, boot handling and arbitration with ground alerts are deliberately undecided. Missing camera data never implies verified safe ground. No camera implementation is included in this PR.
-
-## 8. Review checklist / decisions
+## 7. Review checklist and sequence
 
 | ID | Decision | Owner(s) | Status |
 |---|---|---|---|
-| D1 | Select ground or guiding-block model | All four | Pending 2 Dec |
-| D2 | Confirm C1 pins, module variants and electrical design | Gebi + William | Proposed |
-| D3 | Approve CSV labels, feature order and session split | Stanley + William | Proposed |
-| D4 | Resolve sampling/stabilization vs latency target | William + team | Pending |
-| D5 | Agree SOS latch, acknowledgement, fault feedback and low-confidence behavior | William + Stanley + team | Pending |
-| D6 | Approve C3 v5 topic/payload and reconnect semantics | Stanley + team | Pending |
-| D7 | Align PRD, test matrix and role ownership | Kezia + team | Pending |
-| D8 | Decide F5 UART scope and pin map | Gebi + William + team | Deferred |
+| D1 | F1 as the camera-free bench demo candidate | All four | Proposed, with #24 handoff pending |
+| D2 | Final C1 pins, hardware variants, electrical checks and mounting | Gebi + William | #23 bench baseline. Final approval pending |
+| D3 | Serial and CSV flags, legacy import, labeling and window rules | Stanley + William | Proposed in #17. #18 implementation follows |
+| D4 | Runtime cadence, stabilization and measured 300 ms alert target | William + team | Pending ESP32 measurements in #19 |
+| D5 | SOS clear and acknowledgement, fault and low-confidence cues | William + Stanley + team | Pending |
+| D6 | C3 v5 topics, payloads and reconnect semantics | Stanley + team | Proposal only. Contract review pending |
+| D7 | PRD, test matrix and role alignment | Kezia + team | Pending PRD reconciliation |
 
-### Merge / next steps
-
-- Review and merge this proposal as documentation only; this is not approval of any pending contract decision.
-- Record team decisions before implementing sensor/logging in the second PR.
-- Add ML integration, actuator and SOS logic in the third PR after real-model handoff.
-- Keep MQTT and camera code out until their contracts and scope are agreed.
+1. Review the #17 schema proposal and get D3 sign-off before updating #18.
+2. Validate #18 with healthy echo, no-echo and IMU-fault logging on the #23 hardware after C1 clearance.
+3. Integrate the reviewed F1 export from #24 in #19. Run parity, physical cue and latency checks before calling the demo ready.
 
 ### Validation in this PR
 
-Documentation and CSV format consistency only. No firmware, trained model, real dataset, credentials or physical test results are included.
+Schema and CSV consistency checks only. Hardware observations and candidate metrics are attributed to PR #23 and PR #24, respectively.

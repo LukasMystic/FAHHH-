@@ -8,6 +8,7 @@
 //   for (size_t i = 0; i < EI_CLASSIFIER_LABEL_COUNT; i++) p[i] = result.classification[i].value;
 //   int cls = f5_smooth_push(p, millis());
 //   Serial.printf("class=%s\n", ei_classifier_inferencing_categories[cls]);
+//   then send cls to the cane over ESP-NOW: the cane runs neither the model nor this averaging.
 #pragma once
 #include <stdint.h>
 #include <string.h>

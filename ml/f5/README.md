@@ -1,8 +1,7 @@
 # F5 guiding-block camera model (ESP32-CAM)
 
 Separate from the F1 handoff (#24). Trained and evaluated by Stanley, 6–7 Dec 2026. Not yet run on the ESP32-CAM
-`[TBD]`. The team decided on 2 Dec that both models are Must; whether F5 stays Must or becomes exploratory is for
-the team to confirm.
+`[TBD]`. F5 stays in Stage 3, and `train_crossing` is its 4th class (both agreed by all four on 8 Dec).
 
 | | |
 |---|---|
@@ -15,7 +14,9 @@ the team to confirm.
 | Data | 1,366 labelled photos, 5 Dec 2026 (`data/f5_labels_final.csv`, `data/manifest.csv`; photos not in the repo) |
 | Test set | 249 photos from 5 sessions never used in training (s007, s010, s017, s022, s027) |
 
-Decision rule on the cane (`f5_smoothing.h`): average the probabilities of the last 3 photos, no threshold.
+Decision rule, run on the ESP32-CAM (`f5_smoothing.h`): average the probabilities of the last 3 photos, no threshold.
+The ESP32-CAM then sends only the decided class to the cane over ESP-NOW (agreed 8 Dec); the cane runs neither the
+model nor the averaging.
 
 | Test result (int8) | Accuracy | Line | Plain | Crossing | Warning |
 |---|---|---|---|---|---|
@@ -30,6 +31,7 @@ Limits: one session per test class; plain floor weak; the delay at a class chang
 
 **Use:** Arduino IDE → Add .ZIP Library → `SIC_8_inferencing.zip`; open *Examples → SIC_8_inferencing → esp32 →
 esp32_camera*; **comment out `#define CAMERA_MODEL_ESP_EYE` (line 35) and enable `CAMERA_MODEL_AI_THINKER`**; board
-*AI Thinker ESP32-CAM*; add `#include "f5_smoothing.h"` and call `f5_smooth_push()` after `run_classifier()`.
+*AI Thinker ESP32-CAM*; add `#include "f5_smoothing.h"` and call `f5_smooth_push()` after `run_classifier()`, then send
+the returned class to the cane over ESP-NOW (William builds both sides).
 Check: `python3 test_f5_smoothing.py results/e2b_int8_test_probs.txt` compares the C decision with Python photo by
 photo (249/249 must match) and fails if accuracy or warning recall differ from 73.5% / 87%.

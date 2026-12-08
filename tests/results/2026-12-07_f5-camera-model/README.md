@@ -4,7 +4,7 @@
 
 ## Data
 - 1,366 labelled photos from the ESP32-CAM (VGA, 1 photo/s), 5 Dec 2026, folders `s005`–`s029`.
-- Classes: `line_block`, `plain_floor`, `warning_block`, `train_crossing` (the 4th class still needs all four to agree).
+- Classes: `line_block`, `plain_floor`, `warning_block`, `train_crossing` (the 4th class, agreed by all four on 8 Dec).
 - **Split by folder** (whole sessions held out): test = `s007`, `s010`, `s017`, `s022`, `s027` (249 photos: line 81, plain 66, warning 60, crossing 42). Train = the other 20 folders (1,117 photos). Edge Impulse's validation split (20%) is random within training folders, so only the **test** numbers count.
 - Each test class comes from 1–2 sessions, so every number describes those places only.
 
@@ -30,7 +30,7 @@ Paired comparisons on the same 60 warning photos (McNemar): E2 vs E1 int8 p = 0.
 
 **Selection rule (set before the runs):** highest int8 warning recall within ≤ 1 s per photo (proposed budget) → **E2b**.
 
-## Decision rule on the cane (no retraining)
+## Decision rule on the ESP32-CAM (no retraining)
 | Rule (E2b int8) | Accuracy | Line | Plain | Crossing | Warning | No answer |
 |---|---|---|---|---|---|---|
 | Per photo, 0.6 threshold | 57.0% | 65% | 30% | 79% | 60% | 25% |
@@ -40,6 +40,7 @@ Paired comparisons on the same 60 warning photos (McNemar): E2 vs E1 int8 p = 0.
 - Average-3 vs per photo (both no threshold), same photos: 33 fixed vs 16 broken, p = 0.02; warning 12 vs 3, p = 0.035.
 - **Caveat:** all test folders hold one class, so the delay at a class change (about 2 photos, ~2 s) is not measured.
 - Implemented in `f5_smoothing.h`; the C version reproduces the Python result (73.5%, warning 87%) on the 249 test photos.
+- Runs on the ESP32-CAM, which then sends only the decided class to the cane over ESP-NOW (agreed 8 Dec).
 
 ## Limitations
 - Plain floor is weak (44% with averaging): test folder `s007` is unlike any training plain floor (needs more varied recordings).
@@ -48,8 +49,9 @@ Paired comparisons on the same 60 warning photos (McNemar): E2 vs E1 int8 p = 0.
 
 ## Next
 1. Deploy E2b int8 (Arduino library, EON) to the ESP32-CAM; measure real ms/photo `[TBD]`.
-2. Record sessions with class changes (line → warning) to measure the averaging delay.
-3. Stage 4: more varied plain-floor and warning-strip sessions.
+2. Send the decided class to the cane over ESP-NOW (William builds both sides; bench test on the two boards).
+3. Record sessions with class changes (line → warning) to measure the averaging delay, end to end on the cane.
+4. Stage 4: more varied plain-floor and warning-strip sessions.
 
 ## Files
 - Model: `ml/f5/edge_impulse/SIC_8_inferencing.zip` (Edge Impulse version 5 "E2b", int8, EON); decision rule: `ml/f5/f5_smoothing.h`; model card and flashing steps: `ml/f5/README.md`

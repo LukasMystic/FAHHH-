@@ -47,7 +47,9 @@ This is how the cane electronics are wired **right now**, tested on the real ESP
 
 Two I2C devices on one pair of wires is normal: the ESP32 talks to each by its address.
 
-> ⚠️ **HC-SR04 Echo → GPIO 27 direct: provisional, pending Gebi's C1 check.** The ESP32's pins take at most 3.3 V. This module runs on 3.3 V and is expected to put out 3.3 V on Echo, but the Echo-high voltage has **not been measured**. To settle it: measure Echo while it's high (an oscilloscope, or a multimeter with peak hold) with the module on 3.3 V. If it's above 3.3 V, add a divider on Echo before using it again.
+> ⚠️ **HC-SR04 Echo → GPIO 27 direct: provisional, pending Gebi's C1 check.** 3.3 V is the ESP32's nominal logic level. The module runs on the 3.3 V rail, but its Echo-high voltage has **not been measured**. To settle it: measure Echo while it's high (an oscilloscope, or a multimeter with peak hold) with the module on 3.3 V, and check the measured pulse against the input-voltage limits for this exact ESP32 board ([Espressif hardware FAQ](https://docs.espressif.com/projects/esp-faq/en/latest/esp-faq-en-master.pdf#page=268)). If it's outside them, add a divider on Echo before using it again.
+>
+> Also before the C1 sign-off (Gebi): the vibration module's exact type, input polarity and power needs (it was clearly stronger on 5 V).
 
 > **Buzzer (C2, agreed with William on PR #23):** about **3.5 kHz** as the starting tone, with a distinct pulse pattern per alert.
 

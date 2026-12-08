@@ -1,12 +1,10 @@
 # SENTRA Stage 3 — Sensor acquisition and data logging
-**William / Role 3 · Draft, 30 November 2026.**
+**William / Role 3 · Draft, 8 December 2026.**
 
-This is the second development PR (recording-only), based on the proposed schema
-from the branch `william/docs/stage3-firmware-schema`. It does not implement
-classification, alert/SOS outputs, MQTT, camera, or any trained model. Existing
-Stage 2 files are unchanged. Ground classification is still a working assumption
-until the team decides; review/merge the schema PR and confirm the physical C1
-pin map before using this sketch, and revise if camera becomes primary.
+This recording-only sketch implements the proposed schema in
+[PR #17](https://github.com/LukasMystic/FAHHH-/pull/17) for the camera-free F1
+ground classifier. D3 approval and final C1 clearance still apply before
+collecting training data.
 
 ## 1. Firmware
 Open `stage3_logging.ino` in Arduino IDE, choose the actual ESP32 board and compile.
@@ -25,15 +23,21 @@ motion affect results. Raw slant distance is not measured vertical height.
 
 Serial at 115200, one row per sample:
 ```text
-t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,valid
+t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,echo_ok,valid
 ```
-Diagnostics begin with #. Invalid measurements can be nan; valid=0 rows are
-retained for QA, not labeled. No synthetic rows are emitted.
-**Pending D3:** a no-echo result can be useful ground-classifier input but is
-currently treated as invalid. Propose separating echo availability from IMU
-validity in the dataset (e.g. an explicit echo_ok field); no schema or valid
-semantics change is implemented until PR #17 is agreed. Do not collect training
-data under this provisional schema.
+Diagnostics begin with `#`. The two flags describe independent observations.
+
+| Bench condition | `echo_ok` | `valid` | Recorder behavior |
+| --- | --- | --- | --- |
+| Echo within (0, 400] cm, healthy IMU | 1 | 1 | Keep distance and allow an active, settled label |
+| Echo timeout or out of range, healthy IMU | 0 | 1 | Store `distance_cm=nan` and allow an active, settled label |
+| Usable echo, IMU read or tilt failure | 1 | 0 | Keep distance for QA and leave label blank |
+| No usable echo, IMU read or tilt failure | 0 | 0 | Keep row for QA and leave label blank |
+
+The recorder skips rows whose distance contradicts `echo_ok`. If required IMU
+values are nonfinite, it records `valid=0` and retains the row for QA. Keep
+older single-flag captures as legacy inputs for the separate import procedure
+in PR #17. Use a new CSV for sessions recorded with this sketch.
 
 ## 2. Record a session
 From repository root:
@@ -45,9 +49,9 @@ python firmware/stage3_logging/tools/record.py /dev/cu.usbserial-XXX session01 /
 ```
 
 Close Serial Monitor before recording; replace the port with the confirmed device.
-The output must be a new file. Recorder appends label and session_id, matching the
-proposed schema. Use 1/2/3 then Enter to label SAFE_FLOOR/EDGE/OBSTACLE; 0 clears
-label. This is a proposed laptop labeling workflow, not the final team decision.
+The recorder appends `label` and `session_id` to the Serial columns. Use
+`1`, `2`, or `3` then Enter to label SAFE_FLOOR, EDGE, or OBSTACLE.
+`0` then Enter clears the label. This laptop workflow is proposed for D3.
 Use 0 before moving between controlled observations; label only once settled.
 The terminal repeats the active label and a clear-before-moving reminder every
 40 saved rows (about 5 s at nominal 8 Hz). Labels still remain active until
@@ -67,15 +71,14 @@ c++ -std=c++11 -Wall -Wextra -pedantic firmware/stage3_logging/tests/test_sensor
 python3 -m unittest discover -s firmware/stage3_logging/tests -v
 ```
 
-Native unit vectors are artificial and only test math and parsing, not evidence
-of physical sensor measurements. The Arduino ESP32 toolchain and actual device
-were not available when preparing this draft. Hardware compile/flash and bench
-checks must be recorded separately: CSV header, valid reading, sensor disconnect,
-timestamp gaps, actual cadence, and labeling session reset. No real data or hardware
-results are claimed. No dependency on MQTT, Wi-Fi or trained model.
+Native checks cover sensor math, parsing, and labeling with artificial inputs.
+For the ESP32 bench, compile and flash this revision, then exercise the four
+conditions in the table above. With power off, change the IMU connection for
+the disconnect case and restore it for a recovery check. Verify the exact CSV
+header, cadence, timestamp gaps, and the new-session requirement on reset.
+Record ESP32/physical results separately.
 
 ## 4. Handoff
 After schema and hardware approval, William and Stanley confirm the recording
-format/labeling workflow and inspect the real CSVs. PR 3 adds inference, alert
-logic, and SOS only after model handoff and validation. MQTT/camera are later
-integration work, not part of this PR.
+format and labeling workflow and inspect the real CSVs. PR #19 adds inference,
+alert logic, and SOS after the reviewed model handoff and validation.

@@ -7,11 +7,11 @@ struct Sample {
   uint32_t tMs;
   float distanceCm, pitchDeg, rollDeg;
   float axG, ayG, azG, gxDps, gyDps, gzDps;
-  bool valid;
+  bool echoOk, valid;
 };
 
 inline Sample emptySample(uint32_t tMs) {
-  return {tMs, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, false};
+  return {tMs, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, false, false};
 }
 
 inline int16_t decodeWord(uint8_t hi, uint8_t lo) {

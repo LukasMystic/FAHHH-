@@ -7,7 +7,7 @@ import threading
 import time
 from pathlib import Path
 
-SERIAL_FIELDS = "t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,valid".split(",")
+SERIAL_FIELDS = "t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,echo_ok,valid".split(",")
 DATASET_FIELDS = SERIAL_FIELDS + ["label", "session_id"]
 LABELS = {"0": "", "1": "SAFE_FLOOR", "2": "EDGE", "3": "OBSTACLE"}
 TRANSITION_SECONDS = 0.25
@@ -23,17 +23,22 @@ def parse_sample(line):
         return None
     try:
         timestamp = int(cols[0])
-        values = [float(v) for v in cols[1:-1]]
-        valid = int(cols[-1])
+        distance = float(cols[1])
+        imu_fields = cols[2:-2]
+        imu_values = [float(v) for v in imu_fields]
+        echo_ok, valid = map(int, cols[-2:])
     except ValueError:
         return None
-    if not 0 <= timestamp <= 0xffffffff or valid not in (0, 1):
+    if not 0 <= timestamp <= 0xffffffff or echo_ok not in (0, 1) or valid not in (0, 1):
         return None
-    if valid and (not all(math.isfinite(v) for v in values) or not 0 < values[0] <= 400):
-        valid = 0
+    # A contradictory distance and flag would turn corrupt data into a labeled row.
+    if (echo_ok and not 0 < distance <= 400) or (not echo_ok and not math.isnan(distance)):
+        return None
+    valid = bool(valid) and all(math.isfinite(value) for value in imu_values)
     # Canonicalize invalid nonfinite values; retain available measurements.
-    cols = [str(timestamp)] + [v if math.isfinite(float(v)) else "nan" for v in cols[1:-1]] + [str(valid)]
-    return timestamp, cols, bool(valid)
+    imu_fields = [field if math.isfinite(value) else "nan" for field, value in zip(imu_fields, imu_values)]
+    fields = [str(timestamp), cols[1] if echo_ok else "nan", *imu_fields, str(echo_ok), str(int(valid))]
+    return timestamp, fields, valid
 
 def dataset_row(parsed, label, session, settled):
     _, cols, valid = parsed

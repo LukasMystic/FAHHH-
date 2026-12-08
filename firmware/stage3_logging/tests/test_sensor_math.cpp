@@ -11,7 +11,7 @@ int main() {
   assert(isnan(distanceFromEcho(25000)));
   assert(fabsf(distanceFromEcho(1000)-17.15f)<0.01f);
   Sample sample=emptySample(125);
-  assert(sample.tMs==125 && !sample.valid && isnan(sample.distanceCm));
+  assert(sample.tMs==125 && !sample.echoOk && !sample.valid && isnan(sample.distanceCm));
   uint8_t data[14]={};
   assert(!decodeImu(data,sample));
   data[4]=0x40; // +1g Z, stationary horizontal reference

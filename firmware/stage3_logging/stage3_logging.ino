@@ -51,25 +51,24 @@ float readDistance() {
 Sample readSample(uint32_t now) {
   Sample sample = stage3::emptySample(now);
   sample.distanceCm = readDistance();
+  sample.echoOk = isfinite(sample.distanceCm);
   if (!mpuReady && uint32_t(now - lastMpuAttempt) >= MPU_RETRY_MS) {
     lastMpuAttempt = now;
     mpuReady = initMpu();
     Serial.println(mpuReady ? "# MPU initialized" : "# MPU initialization failed");
   }
-  bool imuValid = false;
   if (mpuReady) {
-    imuValid = readImu(sample);
+    sample.valid = readImu(sample);
     // Transient I2C failure: retry later without blocking the whole loop.
-    if (!imuValid) mpuReady = false;
+    if (!sample.valid) mpuReady = false;
   }
-  sample.valid = imuValid && isfinite(sample.distanceCm);
   return sample;
 }
 
 void printSample(const Sample& s) {
-  Serial.printf("%lu,%.4f,%.4f,%.4f,%.5f,%.5f,%.5f,%.4f,%.4f,%.4f,%d\n",
+  Serial.printf("%lu,%.4f,%.4f,%.4f,%.5f,%.5f,%.5f,%.4f,%.4f,%.4f,%d,%d\n",
       static_cast<unsigned long>(s.tMs), s.distanceCm, s.pitchDeg, s.rollDeg,
-      s.axG, s.ayG, s.azG, s.gxDps, s.gyDps, s.gzDps, s.valid ? 1 : 0);
+      s.axG, s.ayG, s.azG, s.gxDps, s.gyDps, s.gzDps, s.echoOk ? 1 : 0, s.valid ? 1 : 0);
 }
 
 void setup() {
@@ -82,7 +81,7 @@ void setup() {
   lastMpuAttempt = millis();
   mpuReady = initMpu();
   Serial.println("# SENTRA Stage 3: recording only; no classification or alerts");
-  Serial.println("t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,valid");
+  Serial.println("t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,echo_ok,valid");
   lastSampleAt = millis();
 }
 

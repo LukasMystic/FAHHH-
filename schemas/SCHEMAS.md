@@ -10,13 +10,13 @@
 
 ## 1. Scope and boundaries
 
-This proposal covers a camera-free Stage 3 prototype. The F1 ground classifier from PR #24 is the candidate for a controlled bench demo. Its model handoff and on-device acceptance still require review.
+This proposal covers the Stage 3 F1 ground-sensor schema and local feedback interfaces. The F1 model from PR #24 is a candidate for a controlled bench demo. The team tracks the F5 ESP32-CAM guiding-block model in [PR #25](https://github.com/LukasMystic/FAHHH-/pull/25). Camera-to-cane communication and F5 demo inclusion are part of the team's integration plan.
 
 - F1: on-device ground classification using HC-SR04 and MPU6050.
 - F2: local class-driven feedback on the motor, buzzer and OLED.
 - F3: local SOS button and confirmation.
 - F4: best-effort reporting to Stanley's dashboard.
-- F5 camera and UART, F6, RFID, train beacons and station installation are outside this proposal.
+- F5 model integration and camera transport, F6, RFID, train beacons and station installation are outside this proposal.
 
 Local inference and feedback run independently of MQTT. Use this student prototype only for controlled bench testing with sighted teammates. Keep tests away from platform edges, moving trains and hazardous drops. The published Stage 2 contracts remain in effect for Stage 2. Gebi owns C1 approval, and the team reviews the C2 and C3 v5 proposals before integration.
 
@@ -153,7 +153,7 @@ The cane is the source of truth for help. `HELP_REQUEST` and `HELP_CLEARED` even
 
 | ID | Decision | Owner(s) | Status |
 |---|---|---|---|
-| D1 | F1 as the camera-free bench demo candidate | All four | Proposed, with #24 handoff pending |
+| D1 | F1 bench candidate and on-device acceptance | All four | Candidate from #24. ESP32 bench verification pending |
 | D2 | Final C1 pins, hardware variants, electrical checks and mounting | Gebi + William | #23 bench baseline. Final approval pending |
 | D3 | Serial and CSV flags, legacy import, labeling and window rules | Stanley + William | Proposed in #17. #18 implementation follows |
 | D4 | Runtime cadence, stabilization and measured 300 ms alert target | William + team | Pending ESP32 measurements in #19 |

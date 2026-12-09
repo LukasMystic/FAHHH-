@@ -29,9 +29,21 @@ Removing the threshold accounts for 57.0% → 66.7%; averaging adds 66.7% → 73
 
 Limits: one session per test class; plain floor weak; the delay at a class change (~2 photos) not measured.
 
-**Use:** Arduino IDE → Add .ZIP Library → `SIC_8_inferencing.zip`; open *Examples → SIC_8_inferencing → esp32 →
-esp32_camera*; **comment out `#define CAMERA_MODEL_ESP_EYE` (line 35) and enable `CAMERA_MODEL_AI_THINKER`**; board
-*AI Thinker ESP32-CAM*; add `#include "f5_smoothing.h"` and call `f5_smooth_push()` after `run_classifier()`, then send
-the returned class to the cane over ESP-NOW (William builds both sides).
+**Use:**
+1. Arduino IDE → Add .ZIP Library → `SIC_8_inferencing.zip`; open *Examples → SIC_8_inferencing → esp32 →
+   esp32_camera*; board *AI Thinker ESP32-CAM*.
+2. **Comment out `#define CAMERA_MODEL_ESP_EYE` (line 35) and enable `CAMERA_MODEL_AI_THINKER`.**
+3. **Resize the whole frame (Squash), don't crop.** E2b was trained on photos squashed to 96×96, but the example's
+   `ei_camera_capture()` calls `crop_and_interpolate_rgb888(...)` (about line 347), which crops to a square first. Replace
+   that call with:
+   ```cpp
+   ei::image::processing::resize_image_using_mode(out_buf, EI_CAMERA_RAW_FRAME_BUFFER_COLS,
+       EI_CAMERA_RAW_FRAME_BUFFER_ROWS, out_buf, img_width, img_height, 3, EI_CLASSIFIER_RESIZE_MODE);
+   ```
+   `EI_CLASSIFIER_RESIZE_MODE` is Squash for this model, so the full frame is resized with no crop (3 = bytes per RGB
+   pixel). The example captures 320×240 and the training photos were 640×480: both 4:3, so the squash is the same shape.
+4. Don't use the library's 0.6 threshold (`EI_CLASSIFIER_THRESHOLD`): add `#include "f5_smoothing.h"` and call
+   `f5_smooth_push()` after `run_classifier()` (average of the last 3 photos, no threshold), then send the returned
+   class to the cane over ESP-NOW (William builds both sides; bench-tested 9 Dec).
 Check: `python3 test_f5_smoothing.py results/e2b_int8_test_probs.txt` compares the C decision with Python photo by
 photo (249/249 must match) and fails if accuracy or warning recall differ from 73.5% / 87%.

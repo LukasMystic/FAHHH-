@@ -189,7 +189,12 @@ predictions (the same data the public MQTT broker carries), never names.
 ```bash
 python -m pytest -q test_stage3_common.py     # no broker needed, under a second
 python -m pytest -q test_companion.py         # the LLM companion, with a fake AI: no key, no network
+python -m pytest -q test_app_smoke.py         # the page itself: Simulation renders (both models), Titik opens,
+                                              # answers offline and closes; no key, no network, a few seconds
 ```
+
+The page needs **Streamlit 1.67 or newer** (`requirements.txt`); it was built and tested on 1.67.0. On an older
+version it stops with one line saying so, instead of failing inside the page.
 
 They check which messages the dashboard accepts and rejects, the *Online* / *No data* / *Offline* logic, that help shows from the event alone and isn't undone by an older message, that late, out-of-order or held-up statuses are never shown as current (also across a Last Will, a reconnect and a restart), the CSV log, and that the fake cane only sends messages the dashboard accepts.
 

@@ -102,6 +102,26 @@ def pictogram(t, kind, colour_key, size=84):
     return f"<svg viewBox='0 0 48 48' width='{size}' height='{size}' aria-hidden='true'>{body}</svg>"
 
 
+MIN_STREAMLIT = (1, 67)   # the version this page was built and tested on (requirements.txt says the same)
+
+
+def streamlit_too_old():
+    """'1.50.0' -> True. Older versions crash deep in the page (width="content", wrap=False, ...), so say it plainly."""
+    parts = []
+    for piece in st.__version__.split(".")[:2]:
+        digits = "".join(ch for ch in piece if ch.isdigit())
+        parts.append(int(digits or 0))
+    return tuple(parts) < MIN_STREAMLIT
+
+
+def browser_theme():
+    """'light' or 'dark' from the browser, or None when Streamlit doesn't know yet (or in tests)."""
+    try:
+        return st.context.theme.type
+    except Exception:
+        return None
+
+
 def cli_args():
     load_dotenv()
     parser = argparse.ArgumentParser(add_help=False)
@@ -637,7 +657,10 @@ SUB = {"en": "Answers from the cane's data", "id": "Menjawab dari data tongkat"}
 
 def ui_lang():
     """The browser's language picks the greeting and suggestions; answers follow the language of each question."""
-    loc = (st.context.locale or "").lower()
+    try:
+        loc = (st.context.locale or "").lower()
+    except Exception:
+        loc = ""
     return "id" if loc.startswith(("id", "in", "ms")) else "en"
 
 
@@ -677,9 +700,10 @@ def titik(t, store, preset, source, window_min, team):
         ui = cmp.UI[lang]
         with st.container(key="titik_fab"):
             st.markdown(f"<div class='s-fab'>{titik_svg(t)}</div>", unsafe_allow_html=True)
-            if st.button("Close Titik" if ss["titik_open"] else "Ask Titik, the companion", key="titik_toggle"):
-                ss["titik_open"] = not ss["titik_open"]
-                st.rerun(scope="fragment")
+            # Callbacks, not st.rerun(scope="fragment"): Streamlit refuses a fragment rerun during a full-page run,
+            # which is when a click can land (right after Titik answers), so the page would show an error
+            st.button("Close Titik" if ss["titik_open"] else "Ask Titik, the companion", key="titik_toggle",
+                      on_click=lambda: ss.update(titik_open=not ss["titik_open"]))
         if not ss["titik_open"]:
             return
 
@@ -688,9 +712,8 @@ def titik(t, store, preset, source, window_min, team):
             with st.container(key="titik_head", horizontal=True, wrap=False, vertical_alignment="center", gap="small"):
                 st.markdown(f"<div class='s-titik-head s-root'>{titik_svg(t)}<div><div class='name'>Titik</div>"
                             f"<div class='sub'>{SUB[lang]}</div></div></div>", unsafe_allow_html=True, width="stretch")
-                if st.button(":material/close:", key="titik_close", help="Close"):
-                    ss["titik_open"] = False
-                    st.rerun(scope="fragment")
+                st.button(":material/close:", key="titik_close", help="Close",
+                          on_click=lambda: ss.update(titik_open=False))
 
             history = st.empty()
             question = None
@@ -752,6 +775,11 @@ def titik(t, store, preset, source, window_min, team):
 def main():
     args = cli_args()
     st.set_page_config(page_title="SENTRA companion", page_icon="🦯", layout="wide", initial_sidebar_state="collapsed")
+    if streamlit_too_old():
+        need = ".".join(map(str, MIN_STREAMLIT))
+        st.error(f"This dashboard needs Streamlit {need} or newer; this computer has {st.__version__}. "
+                 f"Update it with: pip install -U \"streamlit>={need}\"")
+        st.stop()
     t = T
     style(t)
     ss = st.session_state
@@ -764,7 +792,7 @@ def main():
     ss.setdefault("set_window", min(15, max(1, int(window_qp))) if window_qp.isdigit() else 5)
     ss.setdefault("set_titik", qp.get("titik", "1") == "1")      # Titik is on unless switched off
     ss.setdefault("set_team", qp.get("team") == "1")
-    current_theme = qp.get("theme") or (st.context.theme.type or "dark")
+    current_theme = qp.get("theme") or browser_theme() or "dark"
     ss.setdefault("set_dark", current_theme != "light")
 
     # Top bar: who this is, one status, and one Settings menu (Streamlit's own ⋮ menu is hidden in config.toml)

@@ -3,6 +3,6 @@ python-dotenv
 plotly
 pandas
 dash>=2.16
-streamlit>=1.50    # Stage 3 dashboard (app.py)
+streamlit>=1.67    # Stage 3 dashboard (app.py); built and tested on 1.67.0 (older: width="content", wrap=False fail)
 google-genai        # optional: LLM companion (F6) with Gemini; the dashboard runs without it
 pytest              # automated tests (test_stage3_common.py, test_companion.py)

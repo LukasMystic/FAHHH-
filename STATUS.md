@@ -31,6 +31,24 @@ Contract: No contract file changed in this fix.
 
 ## [Role 4] Stanley — Connectivity, Dashboard & Testing
 
+### 4 Dec 2026 (Stage 3)
+
+```
+Pain:     The borrowed BNO055 came soldered into its owner's board, so it couldn't be used; bought an MPU6050 instead. William's #22 (BNO055) no longer applies. D3 still open, so no data recording yet. ESP32-CAM stream is laggy over a phone hotspot.
+Progress: MPU6050 (GY-521, pins soldered) wired and working at 0x68. All parts run together in tests/bench/all_parts_test/ (OLED, HC-SR04, vibration, buzzer, button, MPU6050). Wiring handover for Gebi: tests/bench/WIRING.md. Results: tests/results/2026-12-04_all-parts-mpu6050/.
+Plan:     Gebi solders and mounts from WIRING.md. William switches the IMU reader back to the MPU6050. Settle D3, then recording on Sat 5 Dec.
+Contract: C1 as built follows William's proposal (PR #17), Gebi's approval pending. C3 v5 still needs Gebi and Kezia.
+```
+
+### 3 Dec 2026 (Stage 3)
+
+```
+Pain:     Buzzer is clear on the desk but probably too quiet in a station; a louder one needs a transistor the kit doesn't have (team decision). BNO055 arrives Fri 4 Dec. D3 still open, so no data recording yet.
+Progress: Real ESP32 → HiveMQ → dashboard tested, PR #21 review fixes pushed and re-run (dashboard shows Online). All parts except the BNO055 wired on Gebi's breadboard and tested one by one: OLED 0x3C, HC-SR04 on 3V3 without a divider, vibration on 5V, buzzer with 1 kΩ (clearest at 3.5–4 kHz), SOS button. Sketches in tests/bench/, results and photos in tests/results/2026-12-03_bench-wiring/. Reviewed #17–#22.
+Plan:     Fri 4 Dec: wire the BNO055 (3V3, GND, D21, D22), I2C scan for 0x28/0x29, compile and run #22 on it; hand the wiring to Gebi for mounting. Settle D3 before recording on Sat 5 Dec.
+Contract: C3 v5 direction agreed with William; needs Gebi and Kezia before the CONTRACT CHANGE post. Pin map follows William's C1 proposal (PR #17), Gebi's approval pending.
+```
+
 ### 30 Nov 2026 (Stage 3)
 
 ```

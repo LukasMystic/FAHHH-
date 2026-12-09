@@ -1,0 +1,18 @@
+# Stage 3 dashboard theme ("station wayfinding"). Streamlit reads this when started from dashboard/.
+# Light or dark: Settings > Display in the app (it sets Streamlit's own choice in the browser). toolbarMode "minimal"
+# hides Streamlit's ⋮ menu, so there is only one settings menu on the page.
+
+[client]
+toolbarMode = "minimal"       # no ⋮ menu: the app has one Settings menu (theme included)
+
+[theme.light]
+primaryColor = "#1B2430"
+backgroundColor = "#E9ECEF"
+secondaryBackgroundColor = "#F7F8F9"
+textColor = "#1B2430"
+
+[theme.dark]
+primaryColor = "#F2B705"
+backgroundColor = "#16202B"
+secondaryBackgroundColor = "#1E2A37"
+textColor = "#E8ECF1"

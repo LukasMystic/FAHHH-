@@ -20,9 +20,14 @@ label change (Bluetooth logs), splits a session if the cane clock restarts.
 The output columns are the same for every input, so f1_pipeline.py reads old and new recordings alike. On the
 5 Dec logs the output is byte-identical to before this change (test_build_f1_dataset.py checks it).
 
-Usage: python3 build_f1_dataset.py <log dir> <output.csv>
+The Bluetooth log format must be stated: an unlabelled new-format line (..., echo_ok, valid) has as many fields as
+a labelled old-format line (..., valid, key), so guessing would turn the new valid flag into a label key. With
+--bluetooth-format new, lines without a label key are skipped and counted, never labelled. Keep old and new
+Bluetooth logs in separate folders. record.py CSV files are recognised by their header in either mode.
+
+Usage: python3 build_f1_dataset.py <log dir> <output.csv> --bluetooth-format old|new
 """
-import csv, math, re, sys
+import argparse, csv, math, re, sys
 from pathlib import Path
 
 FIELDS = "t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,valid".split(",")
@@ -35,16 +40,39 @@ SETTLE_MS = 250
 APP_TS = re.compile(r"^\s*(\d{4}-\d{2}-\d{2}\s+)?\d{1,2}:\d{2}:\d{2}(\.\d+)?\s*")
 
 
+UNLABELLED = "unlabelled"
+
+
 def echo_ok_of(distance):
     return int(math.isfinite(distance) and 0 < distance <= 400)
 
 
-def parse(line):
-    """One Bluetooth log line -> (t, vals, imu_flag, key), or None. imu_flag is None for the old format."""
+def echo_consistent(flag, distance):
+    """record.py's rule: echo_ok 1 needs 0 < d <= 400; echo_ok 0 needs d to be nan (not -1, not 450)."""
+    return (flag == 1 and echo_ok_of(distance) == 1) or (flag == 0 and math.isnan(distance))
+
+
+def parse(line, fmt="old"):
+    """One Bluetooth log line -> (t, vals, imu_flag, key), UNLABELLED, or None.
+    fmt "old": t_ms .. gz_dps, valid, key. fmt "new": t_ms .. gz_dps, echo_ok, valid, key.
+    imu_flag is None for the old format."""
     line = APP_TS.sub("", line.strip())
     if not line or line.startswith("#"):
         return None
     cols = line.split(",")
+    if fmt == "new":
+        if len(cols) == len(NEW_SERIAL):                 # a new-format line with no label key
+            return UNLABELLED
+        if len(cols) != len(NEW_SERIAL) + 1 or cols[-1] not in LABELS:
+            return None
+        try:
+            t = int(cols[0]); vals = [float(v) for v in cols[1:-3]]
+            echo_flag, valid = int(cols[-3]), int(cols[-2])
+        except ValueError:
+            return None
+        if valid not in (0, 1) or not echo_consistent(echo_flag, vals[0]):
+            return None                      # same consistency rule as record.py: a corrupted line
+        return t, vals, valid, cols[-1]
     if len(cols) == len(FIELDS) + 1 and cols[-1] in LABELS:                  # old: ..., valid, key
         try:
             t = int(cols[0]); vals = [float(v) for v in cols[1:-2]]; valid = int(cols[-2])
@@ -53,15 +81,6 @@ def parse(line):
         if valid not in (0, 1):
             return None
         return t, vals, None, cols[-1]
-    if len(cols) == len(NEW_SERIAL) + 1 and cols[-1] in LABELS:              # new: ..., echo_ok, valid, key
-        try:
-            t = int(cols[0]); vals = [float(v) for v in cols[1:-3]]
-            echo_flag, valid = int(cols[-3]), int(cols[-2])
-        except ValueError:
-            return None
-        if echo_flag not in (0, 1) or valid not in (0, 1) or echo_flag != echo_ok_of(vals[0]):
-            return None                      # same consistency rule as record.py: a corrupted line
-        return t, vals, valid, cols[-1]
     return None
 
 
@@ -90,13 +109,16 @@ def flags(vals, imu_flag):
     return echo_ok_of(vals[0]), int(imu_ok)
 
 
-def bluetooth_rows(f, rules):
+def bluetooth_rows(f, rules, fmt, skipped):
     sid = f.stem.replace("serial_", "")
     part, cur, last_t, last_key, changed = 1, sid, None, None, None
     with open(f, encoding="utf-8", errors="replace") as fh:
         lines = fh.readlines()
     for raw in lines:
-        p = parse(raw)
+        p = parse(raw, fmt)
+        if p == UNLABELLED:
+            skipped[f.name] = skipped.get(f.name, 0) + 1
+            continue
         if p is None:
             continue
         t, vals, imu_flag, key = p
@@ -126,8 +148,7 @@ def recorder_rows(f, rules):
             echo_flag, valid = int(r["echo_ok"]), int(r["valid"])
         except (TypeError, ValueError):
             continue
-        if echo_flag not in (0, 1) or valid not in (0, 1) or echo_flag != echo_ok_of(vals[0]) \
-                or r["label"] not in KEYS:
+        if valid not in (0, 1) or not echo_consistent(echo_flag, vals[0]) or r["label"] not in KEYS:
             continue
         echo_ok, imu_ok = flags(vals, valid)
         if base is None:
@@ -140,14 +161,17 @@ def recorder_rows(f, rules):
     return rows
 
 
-def main(logdir, out):
+def main(logdir, out, bluetooth_format):
+    if bluetooth_format not in ("old", "new"):
+        raise ValueError("bluetooth_format must be 'old' or 'new'")
     logdir, out = Path(logdir), Path(out)
+    skipped = {}
     corr = load_corrections(logdir / "label_corrections.csv")
     with open(out, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(OUT)
         for f in sorted(logdir.glob("serial_*.txt")):
-            for row in bluetooth_rows(f, corr.get(f.name, [])):
+            for row in bluetooth_rows(f, corr.get(f.name, []), bluetooth_format, skipped):
                 w.writerow(row)
         for f in sorted(logdir.glob("*.csv")):
             if f.name == "label_corrections.csv" or f.resolve() == out.resolve():
@@ -157,7 +181,15 @@ def main(logdir, out):
                 print(f"skipped {f.name}: not a record.py file (header differs)", file=sys.stderr)
                 continue
             w.writerows(rows)
+    for name, n in skipped.items():
+        print(f"{name}: skipped {n} rows with no label key (never labelled)", file=sys.stderr)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("logdir")
+    ap.add_argument("output")
+    ap.add_argument("--bluetooth-format", required=True, choices=["old", "new"],
+                    help="old: 5 Dec firmware (..., valid, key); new: #18/#19 firmware (..., echo_ok, valid, key)")
+    a = ap.parse_args()
+    main(a.logdir, a.output, a.bluetooth_format)

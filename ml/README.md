@@ -43,11 +43,14 @@ on 2,386/2,386, largest probability difference 8.5e-7. The test fails on an empt
 **Limits:** HC-SR04 pointed forward (edge rows rarely have an echo); short single-class sessions; obstacle on 2 sessions.
 Fix: new recording with the sensor tilted down, longer mixed sessions.
 
-**Reproduce:** `python3 build_f1_dataset.py data/raw data/f1_rows.csv` → `python3 f1_pipeline.py eval data/f1_rows.csv`
+**Reproduce:** `python3 build_f1_dataset.py data/raw data/f1_rows.csv --bluetooth-format old` → `python3 f1_pipeline.py eval data/f1_rows.csv`
 → `export` as above.
 
 **Next recording:** `build_f1_dataset.py` also reads the new firmware's logs (#18/#19: `echo_ok` and `valid` columns,
 where `valid` means the IMU is healthy), both as Bluetooth logs (`serial_*.txt`) and as CSV files from
-`firmware/stage3_logging/tools/record.py` (laptop labelling). Put them in one folder with the logs and run the same
-command. The output columns don't change, so `f1_pipeline.py` needs no change. Check:
+`firmware/stage3_logging/tools/record.py` (laptop labelling). Run it on the new recording's folder with
+`--bluetooth-format new` (the format must be stated: an unlabelled new-format line has as many fields as a labelled
+old one; in `new` mode lines without a label key are skipped, never labelled). Keep old and new Bluetooth logs in
+separate folders; `record.py` CSV files are recognised by their header in either mode. The output columns don't
+change, so `f1_pipeline.py` needs no change. Check:
 `python3 -m unittest ml/f1/test_build_f1_dataset.py` (includes a byte-identical rebuild of the 5 Dec dataset).

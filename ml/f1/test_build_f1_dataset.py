@@ -1,10 +1,12 @@
 """Tests for build_f1_dataset.py. Run from the repo root: python3 -m unittest ml/f1/test_build_f1_dataset.py
 
 1. The 5 Dec logs still give a byte-identical f1_rows.csv (old firmware format unchanged).
-2. New firmware format in Bluetooth logs (echo_ok and valid columns).
+2. New firmware format in Bluetooth logs (echo_ok and valid columns); unlabelled lines are never labelled.
 3. CSV files written by firmware/stage3_logging/tools/record.py (laptop labelling).
+4. The Bluetooth format must be stated on the command line.
 """
 import csv
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,14 +21,14 @@ RECORDER_HEADER = ("t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy
                    "echo_ok,valid,label,session_id")
 
 
-def build(files):
+def build(files, fmt="new"):
     """Write files into a temp log folder, run the converter, return the output rows as dicts."""
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         for name, text in files.items():
             (d / name).write_text(text)
         out = d / "out.csv"
-        b.main(d, out)
+        b.main(d, out, fmt)
         with open(out, newline="") as f:
             return list(csv.DictReader(f))
 
@@ -35,7 +37,7 @@ class OldLogsUnchanged(unittest.TestCase):
     def test_5_dec_dataset_is_byte_identical(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "f1_rows.csv"
-            b.main(HERE / "data" / "raw", out)
+            b.main(HERE / "data" / "raw", out, "old")
             self.assertEqual(out.read_bytes(), (HERE / "data" / "f1_rows.csv").read_bytes())
 
 
@@ -46,12 +48,29 @@ class NewFirmwareBluetoothLog(unittest.TestCase):
             f"09:00:00.225 1125,nan,{IMU},0,1,1",        # no echo: kept, echo_ok 0
             f"09:00:00.350 1250,55.0,{IMU},1,0,1",       # firmware says IMU fault: imu_ok 0 even if values look finite
             f"09:00:00.475 1375,nan,{IMU},1,1,1",        # echo_ok 1 with no distance: corrupted, dropped
+            f"09:00:00.600 1500,450.0,{IMU},0,1,1",      # echo_ok 0 needs nan (record.py rule): dropped
+            f"09:00:00.725 1625,-1.0,{IMU},0,1,1",       # same
             "# a debug line",
         ]) + "\n"})
         self.assertEqual([r["t_ms"] for r in rows], ["1000", "1125", "1250"])
         self.assertEqual([(r["echo_ok"], r["imu_ok"]) for r in rows], [("1", "1"), ("0", "1"), ("1", "0")])
         self.assertEqual({r["session_id"] for r in rows}, {"20270101_090000"})
         self.assertEqual([r["label"] for r in rows], ["", "", "SAFE_FLOOR"])   # 0.25 s settle, as before
+
+    def test_unlabelled_rows_are_never_labelled(self):
+        """Review case (#27): 10 new-format rows with no label key. valid=1 must not be read as SAFE_FLOOR."""
+        lines = [f"09:00:{i:02d}.000 {1000 + 125 * i},55.5,{IMU},1,1" for i in range(10)]
+        rows = build({"serial_20270101_100000.txt": "\n".join(lines) + "\n"})
+        self.assertEqual(rows, [])
+
+    def test_only_rows_with_a_key_are_kept(self):
+        rows = build({"serial_20270101_110000.txt": "\n".join([
+            f"1000,55.5,{IMU},1,1",                      # no key: skipped
+            f"1125,55.5,{IMU},1,1,2",                    # EDGE key
+            f"1500,55.5,{IMU},1,1,2",
+        ]) + "\n"})
+        self.assertEqual([r["t_ms"] for r in rows], ["1125", "1500"])
+        self.assertEqual([r["label"] for r in rows], ["", "EDGE"])            # settle after the first key
 
 
 class RecorderCsv(unittest.TestCase):
@@ -64,6 +83,7 @@ class RecorderCsv(unittest.TestCase):
             f"1125,nan,{IMU},0,1,EDGE,s030",              # no echo keeps its label
             f"1250,55.0,{IMU},1,0,,s030",                  # record.py left IMU-fault rows unlabelled
             f"1375,nan,{IMU},1,1,EDGE,s030",              # inconsistent flags: dropped
+            f"1400,450.0,{IMU},0,1,EDGE,s030",            # echo_ok 0 needs nan: dropped
             f"500,60.0,{IMU},1,1,SAFE_FLOOR,s030",        # cane clock restarted: new part
         ])})
         self.assertEqual([r["t_ms"] for r in rows], ["1000", "1125", "1250", "500"])
@@ -90,9 +110,18 @@ class RecorderCsv(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "out.csv"
             (Path(d) / "w.csv").write_text(self.csv_text([f"1000,55.5,{IMU},1,1,EDGE,s032"]))
-            b.main(d, out)
+            b.main(d, out, "old")                      # record.py files are read in either mode
             header = out.read_text().splitlines()[0]
         self.assertEqual(header, (HERE / "data" / "f1_rows.csv").read_text().splitlines()[0])
+
+
+class CommandLine(unittest.TestCase):
+    def test_format_must_be_stated(self):
+        with tempfile.TemporaryDirectory() as d:
+            run = subprocess.run([sys.executable, str(HERE / "build_f1_dataset.py"), d, str(Path(d) / "o.csv")],
+                                 capture_output=True, text=True)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("--bluetooth-format", run.stderr)
 
 
 if __name__ == "__main__":

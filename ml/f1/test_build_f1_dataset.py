@@ -1,7 +1,8 @@
 """Tests for build_f1_dataset.py. Run from the repo root: python3 -m unittest ml/f1/test_build_f1_dataset.py
 
 1. The 5 Dec logs still give a byte-identical f1_rows.csv (old firmware format unchanged).
-2. New firmware format in Bluetooth logs (echo_ok and valid columns); unlabelled lines are never labelled.
+2. New firmware format in Bluetooth logs (echo_ok and valid columns); unlabelled lines are never labelled,
+   but their timestamps still split a session when the cane reboots.
 3. CSV files written by firmware/stage3_logging/tools/record.py (laptop labelling).
 4. The Bluetooth format must be stated on the command line.
 """
@@ -71,6 +72,29 @@ class NewFirmwareBluetoothLog(unittest.TestCase):
         ]) + "\n"})
         self.assertEqual([r["t_ms"] for r in rows], ["1125", "1500"])
         self.assertEqual([r["label"] for r in rows], ["", "EDGE"])            # settle after the first key
+
+    def test_reboot_is_found_when_the_rows_after_it_have_no_key(self):
+        """Review case (#27): the cane reboots and its first rows have no key. The restart must still split the
+        session, or labelled rows from the second boot would join the first boot's session."""
+        rows = build({"serial_20270101_120000.txt": "\n".join(
+            [f"{t},55.5,{IMU},1,1,1" for t in (1000, 1125, 1250, 1375)]          # boot 1, SAFE_FLOOR
+            + [f"{t},55.5,{IMU},1,1" for t in (100, 225, 350)]                  # reboot: clock back to 100, no key
+            + [f"{t},55.5,{IMU},1,1,2" for t in (1500, 1625, 1750)]             # keys again, t past boot 1's last t
+        ) + "\n"})
+        self.assertEqual([r["t_ms"] for r in rows], ["1000", "1125", "1250", "1375", "1500", "1625", "1750"])
+        self.assertEqual([r["session_id"] for r in rows],
+                         ["20270101_120000"] * 4 + ["20270101_120000_p2"] * 3)
+        self.assertEqual([r["label"] for r in rows],
+                         ["", "", "SAFE_FLOOR", "SAFE_FLOOR", "", "", "EDGE"])  # boot 2 settles from its first key
+
+    def test_a_gap_with_no_key_restarts_the_settle(self):
+        rows = build({"serial_20270101_130000.txt": "\n".join([
+            f"1000,55.5,{IMU},1,1,1", f"1250,55.5,{IMU},1,1,1",              # SAFE_FLOOR, settled at 1250
+            f"1375,55.5,{IMU},1,1",                                          # no key
+            f"1500,55.5,{IMU},1,1,1", f"1750,55.5,{IMU},1,1,1",              # same key again: settles again
+        ]) + "\n"})
+        self.assertEqual([r["label"] for r in rows], ["", "SAFE_FLOOR", "", "SAFE_FLOOR"])
+        self.assertEqual({r["session_id"] for r in rows}, {"20270101_130000"})
 
 
 class RecorderCsv(unittest.TestCase):

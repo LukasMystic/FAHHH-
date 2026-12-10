@@ -22,7 +22,8 @@ The output columns are the same for every input, so f1_pipeline.py reads old and
 
 The Bluetooth log format must be stated: an unlabelled new-format line (..., echo_ok, valid) has as many fields as
 a labelled old-format line (..., valid, key), so guessing would turn the new valid flag into a label key. With
---bluetooth-format new, lines without a label key are skipped and counted, never labelled. Keep old and new
+--bluetooth-format new, lines without a label key are skipped and counted, never labelled; their timestamps still
+count for spotting a cane reboot, and the next labelled row settles for 0.25 s again. Keep old and new
 Bluetooth logs in separate folders. record.py CSV files are recognised by their header in either mode.
 
 Usage: python3 build_f1_dataset.py <log dir> <output.csv> --bluetooth-format old|new
@@ -40,9 +41,6 @@ SETTLE_MS = 250
 APP_TS = re.compile(r"^\s*(\d{4}-\d{2}-\d{2}\s+)?\d{1,2}:\d{2}:\d{2}(\.\d+)?\s*")
 
 
-UNLABELLED = "unlabelled"
-
-
 def echo_ok_of(distance):
     return int(math.isfinite(distance) and 0 < distance <= 400)
 
@@ -53,17 +51,18 @@ def echo_consistent(flag, distance):
 
 
 def parse(line, fmt="old"):
-    """One Bluetooth log line -> (t, vals, imu_flag, key), UNLABELLED, or None.
-    fmt "old": t_ms .. gz_dps, valid, key. fmt "new": t_ms .. gz_dps, echo_ok, valid, key.
-    imu_flag is None for the old format."""
+    """One Bluetooth log line -> (t, vals, imu_flag, key) or None (not a usable data line).
+    fmt "old": t_ms .. gz_dps, valid, key. fmt "new": t_ms .. gz_dps, echo_ok, valid[, key].
+    imu_flag is None for the old format. key is None for a well-formed new-format line with no label key:
+    the caller still uses its timestamp to spot a reboot, but never labels it."""
     line = APP_TS.sub("", line.strip())
     if not line or line.startswith("#"):
         return None
     cols = line.split(",")
     if fmt == "new":
         if len(cols) == len(NEW_SERIAL):                 # a new-format line with no label key
-            return UNLABELLED
-        if len(cols) != len(NEW_SERIAL) + 1 or cols[-1] not in LABELS:
+            cols = cols + [None]
+        elif len(cols) != len(NEW_SERIAL) + 1 or cols[-1] not in LABELS:
             return None
         try:
             t = int(cols[0]); vals = [float(v) for v in cols[1:-3]]
@@ -116,16 +115,17 @@ def bluetooth_rows(f, rules, fmt, skipped):
         lines = fh.readlines()
     for raw in lines:
         p = parse(raw, fmt)
-        if p == UNLABELLED:
-            skipped[f.name] = skipped.get(f.name, 0) + 1
-            continue
         if p is None:
             continue
         t, vals, imu_flag, key = p
-        echo_ok, imu_ok = flags(vals, imu_flag)
-        if last_t is not None and t <= last_t:
-            part += 1; cur = f"{sid}_p{part}"; last_key = changed = None
+        if last_t is not None and t <= last_t:           # cane clock restarted: checked before skipping rows
+            part += 1; cur = f"{sid}_p{part}"; last_key = changed = None   # with no key, so a reboot is never missed
         last_t = t
+        if key is None:                                  # no label key: skipped and counted, never labelled;
+            skipped[f.name] = skipped.get(f.name, 0) + 1
+            last_key = changed = None                    # the next labelled row settles for 0.25 s again
+            continue
+        echo_ok, imu_ok = flags(vals, imu_flag)
         key = corrected_key(key, t, rules)
         if key != last_key:
             last_key, changed = key, t

@@ -1,7 +1,11 @@
 # F5 guiding-block camera model (ESP32-CAM)
 
-Separate from the F1 handoff (#24). Trained and evaluated by Stanley, 6–7 Dec 2026. Not yet run on the ESP32-CAM
-`[TBD]`. F5 stays in Stage 3, and `train_crossing` is its 4th class (both agreed by all four on 8 Dec).
+Separate from the F1 handoff (#24). Trained and evaluated by Stanley, 6–7 Dec 2026. F5 stays in Stage 3, and
+`train_crossing` is its 4th class (both agreed by all four on 8 Dec).
+
+**Bench test, 9 Dec (William, with Gebi):** E2b runs on the ESP32-CAM and its predictions reach the cane's ESP32 over
+ESP-NOW. With dummy data first: the cane detects when the camera goes off, and data resumes when it comes back without
+restarting the cane. On-device time per photo and the line-to-warning delay at a block change: `[TBD]`.
 
 | | |
 |---|---|
@@ -10,7 +14,7 @@ Separate from the F1 handoff (#24). Trained and evaluated by Stanley, 6–7 Dec 
 | Input | 96×96 RGB, resize mode **Squash** |
 | Output order | `line_block`, `plain_floor`, `train_crossing`, `warning_block` |
 | Format | Arduino library, int8, EON compiled: `edge_impulse/SIC_8_inferencing.zip` |
-| Size (Edge Impulse estimate, ESP32) | 957 ms per photo, 126 KB RAM, 290 KB flash |
+| Size (Edge Impulse estimate, ESP32) | 957 ms per photo, 126 KB RAM, 290 KB flash (on-device time per photo: `[TBD]`) |
 | Data | 1,366 labelled photos, 5 Dec 2026 (`data/f5_labels_final.csv`, `data/manifest.csv`; photos not in the repo) |
 | Test set | 249 photos from 5 sessions never used in training (s007, s010, s017, s022, s027) |
 

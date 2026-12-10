@@ -1,6 +1,6 @@
 # F5 guiding-block camera model: training runs and evaluation (7 Dec 2026)
 
-**Status:** prototype selected (E2b + 3-photo averaging). The Stage 3 guideline sets no minimum score; it asks for accuracy, precision, recall/F1, a confusion matrix and insight into the results. Not yet run on the ESP32-CAM: on-device speed and behaviour are `[TBD]`.
+**Status:** prototype selected (E2b + 3-photo averaging). The Stage 3 guideline sets no minimum score; it asks for accuracy, precision, recall/F1, a confusion matrix and insight into the results. Bench test 9 Dec (William, with Gebi): E2b runs on the ESP32-CAM and its predictions reach the cane over ESP-NOW; the link recovers when the camera restarts. On-device time per photo and the line-to-warning delay are `[TBD]`.
 
 ## Data
 - 1,366 labelled photos from the ESP32-CAM (VGA, 1 photo/s), 5 Dec 2026, folders `s005`–`s029`.
@@ -48,8 +48,8 @@ Paired comparisons on the same 60 warning photos (McNemar): E2 vs E1 int8 p = 0.
 - Several settings were compared on the same test set, so the chosen numbers are slightly optimistic.
 
 ## Next
-1. Deploy E2b int8 (Arduino library, EON) to the ESP32-CAM; measure real ms/photo `[TBD]`.
-2. Send the decided class to the cane over ESP-NOW (William builds both sides; bench test on the two boards).
+1. Deployed E2b int8 to the ESP32-CAM (9 Dec); measure real ms/photo `[TBD]`.
+2. Done 9 Dec: the decided class reaches the cane over ESP-NOW (William built both sides; bench test on the two boards).
 3. Record sessions with class changes (line → warning) to measure the averaging delay, end to end on the cane.
 4. Stage 4: more varied plain-floor and warning-strip sessions.
 

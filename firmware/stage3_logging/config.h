@@ -19,6 +19,9 @@ constexpr unsigned long SERIAL_BAUD = 115200;
 #ifndef ENABLE_BENCH_INFERENCE
 #define ENABLE_BENCH_INFERENCE 0
 #endif
+#ifndef ENABLE_F5_BENCH_RECEIVER
+#define ENABLE_F5_BENCH_RECEIVER 0
+#endif
 constexpr int PIN_SOS = 13;
 constexpr int PIN_MOTOR = 17;
 constexpr int PIN_BUZZER = 14;

@@ -8,6 +8,9 @@
 #include "inference_core.h"
 #include "model_generated.h"
 #endif
+#if ENABLE_F5_BENCH_RECEIVER
+#include <SentraF5Receiver.h>
+#endif
 
 using stage3::Sample;
 bool mpuReady = false;
@@ -157,6 +160,10 @@ void serviceBench(uint32_t now) {
     oled.println(stage3::className(stabilizer.stable.cls));
     if (cueClass != stabilizer.stable.cls) oled.println("LAST HAZARD CUE");
     if (sos.latched) oled.println("SOS LATCHED");
+#if ENABLE_F5_BENCH_RECEIVER
+    oled.print("F5 ");
+    oled.println(sentra_f5::Receiver::instance().displayClass(now));
+#endif
     const uint32_t displayStart = micros();
     oled.display();
     const uint32_t displayUs = micros() - displayStart;
@@ -180,8 +187,6 @@ void setup() {
   Serial.println("# SENTRA Stage 3: recording only; no classification or alerts");
 #endif
   Serial.println("t_ms,distance_cm,pitch_deg,roll_deg,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,echo_ok,valid");
-  lastSampleAt = millis();
-  timing.windowStartMs = lastSampleAt;
 #if ENABLE_BENCH_INFERENCE
   pinMode(PIN_SOS, INPUT_PULLUP);
   pinMode(PIN_MOTOR, OUTPUT);
@@ -196,6 +201,11 @@ void setup() {
   cueSince = millis();
   Serial.println("# BENCH model=F1_V2; never use as a mobility aid");
 #endif
+#if ENABLE_F5_BENCH_RECEIVER
+  sentra_f5::Receiver::instance().begin("# ");
+#endif
+  lastSampleAt = millis();
+  timing.windowStartMs = lastSampleAt;
 }
 
 void loop() {
@@ -234,6 +244,9 @@ void loop() {
   else {
     serviceBench(now);
   }
+#endif
+#if ENABLE_F5_BENCH_RECEIVER
+  sentra_f5::Receiver::instance().poll();
 #endif
   delay(1);
   const uint32_t loopUs = micros() - loopStart;

@@ -8,7 +8,7 @@ F1 path for supervised stationary bench tests. D3 approval and final C1 clearanc
 still apply before collecting training data.
 
 [PR #25](https://github.com/LukasMystic/FAHHH-/pull/25) tracks the separate
-F5 ESP32-CAM model for guiding blocks.
+F5 ESP32-CAM model for guiding blocks. See §6 for the optional F5 receiver.
 
 ## 1. Firmware
 Open `stage3_logging.ino` in Arduino IDE, choose the actual ESP32 board and compile.
@@ -153,3 +153,21 @@ new inputs are capable of yielding the new prediction. Window history, I/O and
 actuation can add delay. The 300 ms target requires a physical measurement on
 this revision. The pre-existing ESP32 timing run on `4cf2c52` used the
 placeholder and cannot validate this F1 build.
+
+## 6. Combined F1 and F5 bench mode
+
+1. Copy the current `firmware/stage3_espnow_bench/libraries/SentraF5Bench` folder
+   to the Arduino sketchbook's `libraries` directory. Install the OLED libraries
+   from `bench_libraries.txt`.
+2. Set `ENABLE_BENCH_INFERENCE` and `ENABLE_F5_BENCH_RECEIVER` to `1` in
+   `config.h`. Upload `stage3_logging.ino` to the cane ESP32. Keep the tested
+   E2b sender on the ESP32-CAM and use the same cane STA MAC and channel 6.
+3. Run the stationary bench check with both boards powered and the hotspot off.
+   At 115200 baud the cane should show `# F5 LINK=LIVE` and `# RX` lines while
+   OLED shows the F1 state and the current F5 class. Disconnect and restart the
+   camera with the cane running. About 2 s after the last accepted frame, F5
+   becomes `UNKNOWN` and returns to a class when valid packets resume. The OLED
+   picks up that state on its next refresh.
+4. Compare the existing F1 bench cues and `# TIMING` output with the camera
+   running and with it off. The receiver supplies F5 diagnostics and the OLED
+   label. Motor and buzzer cues come from the existing F1 and SOS logic.

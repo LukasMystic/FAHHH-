@@ -23,9 +23,9 @@ Contract:
 ## [Role 3] William — Firmware & Logic
 
 ```
-Pain:     Full wired Wokwi journey and dashboard evidence for PR #12 still pending.
-Progress: Added a distinct local rejection cue for wrong or unregistered RFID tags; unknown UIDs now emit CHECKPOINT_REJECTED.
-Plan:     Test rejection and safety-alert priority in Wokwi, then capture full journey and MQTT subscriber evidence.
+Pain:     Physical F1 cue timing and F5 recovery on the combined bench build still need verification.
+Progress: Added opt-in F5 ESP-NOW reception to the F1 bench build in PR #19.
+Plan:     Capture the combined-build timing and camera power-cycle logs on the cane.
 Contract: No contract file changed in this fix.
 ```
 

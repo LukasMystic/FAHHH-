@@ -1,0 +1,10 @@
+component,signal,esp32_gpio,notes
+HC-SR04,TRIG,26,Observed in PR #23 bench
+HC-SR04,ECHO,27,Direct connection provisional pending Gebi ECHO-high check
+MPU6050 GY-521,SDA,21,Shared I2C bus; address 0x68 observed
+MPU6050 GY-521,SCL,22,Shared I2C bus
+SSD1306 OLED,SDA,21,Shared I2C bus; address 0x3C observed
+SSD1306 OLED,SCL,22,Shared I2C bus
+SOS button,signal,13,Active low; internal pull-up
+Vibration driver,input,17,Confirm exact module input polarity and power with Gebi
+Passive buzzer,signal,14,3.5 kHz bench starting tone; confirm final wiring with Gebi

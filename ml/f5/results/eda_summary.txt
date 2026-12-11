@@ -1,0 +1,52 @@
+Images: 1366  sizes: {(480, 640): 1366}
+
+== Photos per folder (split) ==
+folder  split   line_blo  plain_fl  warning_  train_cr
+s005    train          0        41         0         0
+s006    train          0        81         0         0
+s007    test           0        65         0         0
+s008    train          0        93         0         0
+s009    train         39         2         5         0
+s010    test          31         1         0         0
+s011    train         42        18         0         0
+s012    train          2         4        17         0
+s013    train         28         4         9         0
+s014    train          0         5         9         0
+s015    train          0         5        15         0
+s016    train          0         0        76         0
+s017    test          50         0         0         0
+s018    train         10        10         0         0
+s019    train        133         0         0         0
+s020    train          0         0         0        33
+s021    train          0         0         0        22
+s022    test           0         0        60         0
+s023    train         54         7         8         0
+s024    train         41         5        19         0
+s025    train         20        15        13         0
+s026    train         64         8        13         0
+s027    test           0         0         0        42
+s028    train          0         0         0        54
+s029    train         93         0         0         0
+
+== Effective size after collapsing near-duplicates (dHash <=5 bits, same folder) ==
+split class             photos  unique  ratio  folders
+train line_block           526     504   0.96       11
+train plain_floor          298     278   0.93       14
+train warning_block        184     171   0.93       10
+train train_crossing       109     107   0.98        3
+test  line_block            81      72   0.89        2
+test  plain_floor           66      63   0.95        2
+test  warning_block         60      59   0.98        1
+test  train_crossing        42      42   1.00        1
+
+== Mean image stats (split, class) ==
+split class             bright   contr    sat  yellow%  sharpF  sharp96
+train line_block         121.5    59.1   45.8      1.5     238     1445
+test  line_block         110.4    72.8   56.0      2.3     635     2949
+train plain_floor        124.9    54.4   34.1      0.2     185     1003
+test  plain_floor        135.9    30.3   31.1      0.0      32      408
+train warning_block      123.0    57.0   54.2      1.0     264     1324
+test  warning_block      111.9    71.5   64.2      9.6     367     2372
+train train_crossing     123.6    57.8   43.1      0.3     959     3836
+test  train_crossing     125.1    57.5   46.0      0.4    1056     4205
+(medians; sharp = Laplacian variance, full = 640px, 96 = model input)
